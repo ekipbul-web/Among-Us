@@ -89,6 +89,9 @@ function progress(){let d=0,t=0;for(const p of Object.values(G.players))if(p.rol
 function winner(){const a=Object.values(G.players).filter(p=>p.alive),i=a.filter(p=>p.role==='i').length;return !i?'c':i>=a.length-i?'i':progress()>=1?'c':null}
 function tick(){
  const now=Date.now();
+ if(now-beat>3000)for(const id in seen)seen[id]=now;
+ beat=now;
+ for(const id in conns)if(now-seen[id]>15000)drop(id);
  if(G.phase==='meet'){
   const al=Object.keys(G.players).filter(k=>G.players[k].alive);
   if(now>G.end||al.every(k=>G.votes[k])){
@@ -111,6 +114,20 @@ function view(id){
 }
 
 /* ---- Bağlantı ---- */
+// Her cihazın kalıcı kimliği: aynı kişi tekrar girerse yeni karakter açılmaz
+let dev;try{dev=localStorage.getItem('dev')}catch(e){}
+if(!dev){dev=crypto.getRandomValues(new Uint32Array(4)).join('-');try{localStorage.setItem('dev',dev)}catch(e){}}
+const owners=new Map(),seen={};let beat=Date.now();
+const drop=id=>{conns[id]?.close();delete conns[id];delete seen[id];delete G.players[id];delete G.votes?.[id]};
+setInterval(()=>hc?.open&&hc.send({t:'ping'}),2000);
+function onJoin(c,m){
+ const k=String(m.key).slice(0,64),no=t=>{c.send({t:'err',m:t})};
+ if(k===dev)return no('Bu cihaz zaten odanın kurucusu.');
+ let id=owners.get(k);
+ if(G.players[id]){const old=conns[id];old?.send({t:'kick'});setTimeout(()=>old?.close(),500);G.players[id].tp++}
+ else{if(G.phase!=='lobby'||Object.keys(G.players).length>=10)return no('Oda dolu ya da oyun başladı.');id='p'+(++seq);addP(id,m.name);owners.set(k,id)}
+ conns[id]=c;seen[id]=Date.now();return id;
+}
 const cfg={config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}]}};
 const room=location.hash.slice(1).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);
 const send=m=>host?act('h',m):hc?.open&&hc.send(m);
@@ -130,15 +147,15 @@ $('go').onclick=()=>{
    G={phase:'lobby',players:{}};addP('h',name);setInterval(tick,80);
    peer.on('connection',c=>{let id;
     c.on('data',m=>{if(!m||typeof m!=='object')return;
-     if(m.t==='join'&&!id){if(G.phase!=='lobby'||Object.keys(G.players).length>=10)return c.send({t:'err',m:'Oda dolu ya da oyun başladı.'});id='p'+(++seq);addP(id,m.name);conns[id]=c}
-     else if(id)act(id,m)});
-    c.on('close',()=>{if(id){delete conns[id];delete G.players[id];delete G.votes?.[id]}});
+     if(m.t==='join'&&!id)id=onJoin(c,m);
+     else if(id&&conns[id]===c){seen[id]=Date.now();act(id,m)}});
+    c.on('close',()=>{if(id&&conns[id]===c)drop(id)});
    });
   }else{
    hc=peer.connect('kyor-'+code,{reliable:true});
    const to=setTimeout(()=>fail('Bağlanılamadı. Kurucunun ekranı açık mı?'),12000);
-   hc.on('open',()=>{clearTimeout(to);hc.send({t:'join',name})});
-   hc.on('data',m=>m.t==='v'?onView(m.s):m.t==='ev'?onEv(m.k):fail(m.m));
+   hc.on('open',()=>{clearTimeout(to);hc.send({t:'join',name,key:dev})});
+   hc.on('data',m=>m.t==='kick'?kicked():m.t==='v'?onView(m.s):m.t==='ev'?onEv(m.k):fail(m.m));
    hc.on('close',()=>{if(V.phase!=='none'){alert('Kurucuyla bağlantı koptu.');location.reload()}});
   }
  });
@@ -147,6 +164,7 @@ $('start').onclick=start;$('back').onclick=()=>{G.phase='lobby'};
 $('share').onclick=async()=>{const url=location.href.split('#')[0]+'#'+code;try{navigator.share?await navigator.share({url}):(await navigator.clipboard.writeText(url),toast('Link kopyalandı'))}catch(e){prompt('Linki kopyala',url)}};
 
 /* ---- Arayüz ---- */
+function kicked(){V={phase:'none',players:{}};hc.close();screen('home');$('hud').className='';fail('Başka bir sekmeden bağlandın.')}
 let me=P(1000,230),tp=-1,task=null,shake=0,puff=0,ac,html={},sent=0;
 const set=(id,h)=>{if(html[id]!==h)$(id).innerHTML=html[id]=h};
 function toast(t){const e=$('toast');e.textContent=t;e.className='';void e.offsetWidth;e.className='on'}
