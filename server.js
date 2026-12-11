@@ -156,7 +156,10 @@ io.on('connection',socket=>{
     }catch(err){console.error('joinRoom:',err);socket.emit('roomError','Sunucuya katılırken hata oluştu.');}
   });
   socket.on('gameAction',m=>{
-    const {roomCode,id}=socket.data;if(!roomCode||!id)return;
+    // joinRoom stores the authenticated player identifier as `playerId`.
+    // Reading `id` here silently discarded every movement and gameplay action.
+    const roomCode=socket.data.roomCode,id=socket.data.playerId;
+    if(!roomCode||!id)return;
     const room=rooms.get(roomCode);if(!room||room.sockets.get(id)!==socket)return;
     const t=now(),recent=socket.data.lastActions.filter(x=>t-x<1000);if(recent.length>35)return;recent.push(t);socket.data.lastActions=recent;
     if(m&&typeof m==='object'&&JSON.stringify(m).length<1500)act(room,id,m);

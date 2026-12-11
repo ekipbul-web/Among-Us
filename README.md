@@ -55,3 +55,9 @@ Tarayıcıda `http://localhost:3000` adresini aç. `/health` adresi sunucu durum
 - `public/audio/kill.mp3`: Öldüren oyuncuda ve etkisiz hale getirilen oyuncuda çalar.
 - Oyun içindeki 🔊/🔇 düğmesi eklenen ses dosyalarını da kontrol eder.
 - İki kez yüklenen aynı sabotaj alarmı dosyasının kopyası pakete eklenmedi.
+
+
+## Yeni (v1.4)
+- **Kritik çok oyunculu hareket hatası düzeltildi:** `gameAction` olayında oyuncu kimliği yanlış socket alanından okunuyordu (`id` yerine `playerId`). Bu nedenle sunucu hareket (`pos`) ve diğer oyun eylemlerini sessizce yok sayıyordu.
+- Sunucu artık doğrulanmış `roomCode` + `playerId` üzerinden hareketleri işler; 100 ms oyun durumu yayınında diğer oyuncuların güncel konumları gönderilir.
+- Bu düzeltme, istemcinin sunucudan sürekli eski konum alıp 180 birimlik eşik aşılınca başlangıç konumuna geri sıçramasına neden olan durumu da giderir.
