@@ -17,7 +17,7 @@ const HALLS = [[620,195,140,90],[1240,195,220,90],[440,350,90,290],[330,550,200,
 const AREA = ROOMS.map(r => r.slice(1)).concat(HALLS);
 const SPOTS = [[800,100,0],[1700,160,1],[390,160,2],[100,540,1],[100,760,4],[730,940,2],[890,1180,1],[1440,620,4],[1760,1120,2],[1920,760,1]];
 const VENTS = [{x:400,y:320},{x:500,y:940},{x:1500,y:320},{x:1910,y:550},{x:1220,y:620}], LINK = [1,0,3,4,2];
-const TABLE = {x:1000,y:230}, PANEL = {x:500,y:1140};
+const TABLE = {x:1000,y:230}, PANEL = {x:500,y:1140}, RP = [{x:150,y:650},{x:1830,y:650}];
 const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 const P = (x,y) => ({x,y});
 const inA = (x,y) => AREA.some(r => x>=r[0]&&y>=r[1]&&x<=r[0]+r[2]&&y<=r[1]+r[3]);
@@ -27,37 +27,42 @@ const rooms = new Map();
 const codeChars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const makeCode = () => { let c; do { c = Array.from({length:6},()=>codeChars[crypto.randomInt(codeChars.length)]).join(''); } while(rooms.has(c)); return c; };
 const now = () => Date.now();
+const GRACE = 40000;
+const shuffle = a => { a=[...a]; for(let i=a.length-1;i>0;i--){const j=crypto.randomInt(i+1);[a[i],a[j]]=[a[j],a[i]];} return a; };
+const cleanName = s => String(s||'').replace(/[\u0000-\u001f<>]/g,'').trim().slice(0,12);
+const createLog = new Map();
+const setLook = (p,l) => { l=l&&typeof l==='object'?l:{}; p.h=Number.isInteger(l.h)&&l.h>=0&&l.h<6?l.h:0; p.v=Number.isInteger(l.v)&&l.v>=0&&l.v<5?l.v:0; };
 
 function makeRoom(code) {
-  const G = { code, phase:'lobby', players:{}, hostId:null, bodies:[], lights:false, votes:{}, chat:[], seq:0, end:0, createdAt:now(), lastEmpty:now(), sab:0, win:null };
-  const room = { G, owners:new Map(), sockets:new Map(), timer:null };
+  const G = { code, phase:'lobby', players:{}, hostId:null, bodies:[], lights:false, votes:{}, chat:[], seq:0, pid:0, cfg:{imp:0,cd:25,meet:60,spd:1}, tally:[], end:0, createdAt:now(), lastEmpty:now(), sab:0, win:null };
+  const room = { G, owners:new Map(), sockets:new Map(), banned:new Set(), timer:null };
   room.timer = setInterval(() => tick(room), 100);
   rooms.set(code, room);
   return room;
 }
 function spawn(p) { const a=Math.random()*Math.PI*2; p.x=1000+Math.cos(a)*90; p.y=230+Math.sin(a)*90; p.tp++; }
-function addPlayer(room,id,name) {
+function addPlayer(room,id,name,look) {
   const G=room.G, used=Object.values(G.players).map(p=>p.c);
   room.lastEmpty=0;
-  G.players[id]={name:String(name||'Oyuncu').trim().slice(0,12)||'Oyuncu',c:COL.findIndex((_,i)=>!used.includes(i)),role:'c',alive:true,shown:false,tp:0,tasks:[],done:[],b:0,at:now(),chat:0,last:0,em:1,cd:now()+15000};
-  spawn(G.players[id]);
+  G.players[id]={name:cleanName(name)||'Oyuncu',off:0,h:0,v:0,eu:0,emo:-1,eat:0,st:{w:0,g:0,k:0,t:0},c:COL.findIndex((_,i)=>!used.includes(i)),role:'c',alive:true,shown:false,tp:0,tasks:[],done:[],b:0,at:now(),chat:0,last:0,em:1,cd:now()+15000};
+  setLook(G.players[id],look);spawn(G.players[id]);
 }
 function sendEvent(room,id,k) { const s=room.sockets.get(id); if(s?.connected)s.emit('gameEvent',k); }
 function resetLobby(room) {
-  const G=room.G; G.phase='lobby'; G.votes={}; G.chat=[]; G.bodies=[]; G.lights=false; G.win=null; G.text=''; G.out=null;
+  const G=room.G; G.phase='lobby'; G.votes={}; G.chat=[]; G.bodies=[]; G.lights=false; G.react=null; G.win=null; G.text=''; G.out=null;
   for(const p of Object.values(G.players)){p.role='c';p.alive=true;p.shown=false;p.done=[];p.tasks=[];p.em=1;spawn(p);}
 }
 function startGame(room,id) {
   const G=room.G;
   if(id!==G.hostId || G.phase!=='lobby') return;
   const ids=Object.keys(G.players); if(ids.length<3)return;
-  const mix=[...ids].sort(()=>Math.random()-.5), impostors=mix.slice(0,ids.length>=7?2:1);
-  for(const pid of ids){const p=G.players[pid];spawn(p);Object.assign(p,{role:impostors.includes(pid)?'i':'c',alive:true,shown:false,em:1,cd:now()+15000,done:[],tasks:SPOTS.map((_,i)=>i).sort(()=>Math.random()-.5).slice(0,4)});}
-  Object.assign(G,{phase:'play',bodies:[],lights:false,sab:now()+20000,round:++G.seq,votes:{},chat:[],win:null});
+  const maxImp=Math.max(1,Math.floor((ids.length-1)/2)), nImp=G.cfg.imp?Math.min(G.cfg.imp,maxImp):(ids.length>=7?2:1), impostors=shuffle(ids).slice(0,nImp);
+  for(const pid of ids){const p=G.players[pid];spawn(p);Object.assign(p,{role:impostors.includes(pid)?'i':'c',alive:true,shown:false,em:1,cd:now()+15000,done:[],tasks:shuffle(SPOTS.map((_,i)=>i)).slice(0,4)});}
+  Object.assign(G,{phase:'play',bodies:[],lights:false,sab:now()+20000,round:++G.seq,votes:{},chat:[],tally:[],react:null,win:null});
 }
 function meeting(room,why) {
   const G=room.G; if(G.phase!=='play')return;
-  Object.assign(G,{phase:'meet',votes:{},chat:[],end:now()+60000,text:why,lights:false});
+  Object.assign(G,{phase:'meet',votes:{},chat:[],end:now()+G.cfg.meet*1000,tally:[],react:null,text:why,lights:false});
   for(const p of Object.values(G.players))if(!p.alive)p.shown=true;
 }
 function act(room,id,m) {
@@ -71,20 +76,23 @@ function act(room,id,m) {
   }
   if(G.phase!=='play')return;
   if(m.t==='pos'){
-    p.b=Math.min(160,p.b+(t-p.at)*0.27);p.at=t;
+    p.b=Math.min(160,p.b+(t-p.at)*0.27*G.cfg.spd);p.at=t;
     if(!Number.isFinite(m.x)||!Number.isFinite(m.y)||m.tp!==p.tp)return;
     const d=dist(p,m); if(d<=p.b&&(!p.alive||walkPath(p,m))){p.b-=d;p.x=m.x;p.y=m.y;}
   }
+  if(m.t==='emo'&&p.alive&&Number.isInteger(m.k)&&m.k>=0&&m.k<6&&t-p.eat>1500){p.emo=m.k;p.eu=t+3000;p.eat=t;}
+  if(m.t==='task'){const s=SPOTS[m.i];if(Number.isInteger(m.i)&&s&&p.role==='c'&&p.tasks.includes(m.i)&&!p.done.includes(m.i)&&dist(p,P(s[0],s[1]))<90&&t-p.last>1500){p.done.push(m.i);p.last=t;p.st.t++;}}
   if(!p.alive)return;
-  if(m.t==='task'){const s=SPOTS[m.i];if(Number.isInteger(m.i)&&s&&p.role==='c'&&p.tasks.includes(m.i)&&!p.done.includes(m.i)&&dist(p,P(s[0],s[1]))<90&&t-p.last>1500){p.done.push(m.i);p.last=t;}}
   if(m.t==='kill'&&imp&&t>=p.cd){
-    const targetId=Object.keys(G.players).find(k=>{const q=G.players[k];return q.alive&&q.role!=='i'&&dist(p,q)<80&&walkPath(p,q);});
-    if(targetId){const q=G.players[targetId];q.alive=false;G.bodies.push({x:q.x,y:q.y,c:q.c});p.cd=t+25000;sendEvent(room,targetId,'dead');sendEvent(room,id,'kill');}
+    const targetId=Object.keys(G.players).filter(k=>{const q=G.players[k];return q.alive&&q.role!=='i'&&dist(p,q)<80&&walkPath(p,q);}).sort((a,b)=>dist(p,G.players[a])-dist(p,G.players[b]))[0];
+    if(targetId){const q=G.players[targetId];q.alive=false;G.bodies.push({x:q.x,y:q.y,c:q.c});p.cd=t+G.cfg.cd*1000;p.st.k++;sendEvent(room,targetId,'dead');sendEvent(room,id,'kill');}
   }
   if(m.t==='report'&&G.bodies.some(b=>dist(p,b)<100))meeting(room,p.name+' bir enkaz buldu!');
-  if(m.t==='em'&&p.em&&!G.lights&&dist(p,TABLE)<100){p.em=0;meeting(room,p.name+' toplantı çağırdı!');}
+  if(m.t==='em'&&p.em&&!G.lights&&!G.react&&dist(p,TABLE)<100){p.em=0;meeting(room,p.name+' toplantı çağırdı!');}
   if(m.t==='vent'&&imp){const i=VENTS.findIndex(v=>dist(p,v)<60);if(i>=0){Object.assign(p,VENTS[LINK[i]]);p.tp++;p.b=0;sendEvent(room,id,'vent');}}
-  if(m.t==='sab'&&imp&&!G.lights&&t>=G.sab){G.lights=true;for(const pid of Object.keys(G.players))sendEvent(room,pid,'dark');}
+  if(m.t==='sab2'&&imp&&!G.lights&&!G.react&&t>=G.sab){G.react={end:t+35000,h:[0,0]};for(const pid of Object.keys(G.players))sendEvent(room,pid,'alarm');}
+  if(m.t==='rfix'&&G.react&&(m.i===0||m.i===1)&&dist(p,RP[m.i])<90)G.react.h[m.i]=t;
+  if(m.t==='sab'&&imp&&!G.lights&&!G.react&&t>=G.sab){G.lights=true;for(const pid of Object.keys(G.players))sendEvent(room,pid,'dark');}
   if(m.t==='fix'&&G.lights&&dist(p,PANEL)<90){G.lights=false;G.sab=t+40000;}
 }
 function progress(G){let d=0,total=0;for(const p of Object.values(G.players))if(p.role==='c'&&p.tasks.length){d+=p.done.length;total+=p.tasks.length;}return total?d/total:0;}
@@ -93,9 +101,9 @@ function view(room,id){
   const G=room.G,me=G.players[id]; if(!me)return null;
   const all=G.phase!=='play'||!me.alive,players={};
   for(const k of Object.keys(G.players)){const q=G.players[k],see=k===id||all||(dist(me,q)<420&&q.alive);
-    players[k]={name:q.name,c:q.c,alive:q.alive||!(q.shown||all||me.role==='i'),imp:(k===id||me.role==='i'||G.phase==='end')&&q.role==='i',x:see?q.x:null,y:see?q.y:null,voted:!!G.votes?.[k],host:k===G.hostId};
+    players[k]={name:q.name,c:q.c,alive:q.alive||!(q.shown||all||me.role==='i'),imp:(k===id||me.role==='i'||G.phase==='end')&&q.role==='i',x:see?q.x:null,y:see?q.y:null,voted:!!G.votes?.[k],host:k===G.hostId,off:!!q.off,h:q.h,v:q.v,st:q.st,emo:see&&q.eu>now()?q.emo:-1};
   }
-  return {phase:G.phase,round:G.round,players,host:G.hostId===id,bodies:(G.bodies||[]).filter(b=>all||dist(me,b)<420),lights:G.lights,text:G.text,out:G.out,win:G.win,chat:G.chat,left:Math.max(0,Math.ceil((G.end-now())/1000)),prog:progress(G),me:{id,tp:me.tp,x:me.x,y:me.y,tasks:me.tasks,done:me.done||[],em:me.em,voted:!!G.votes?.[id],cd:Math.max(0,Math.ceil((me.cd-now())/1000)),sab:Math.max(0,Math.ceil((G.sab-now())/1000))}};
+  return {phase:G.phase,round:G.round,players,host:G.hostId===id,bodies:(G.bodies||[]).filter(b=>all||dist(me,b)<420),lights:G.lights,text:G.text,out:G.out,win:G.win,chat:G.chat,cfg:G.cfg,tally:G.tally,rx:G.react?Math.max(0,Math.ceil((G.react.end-now())/1000)):0,rh:G.react?G.react.h.map(x=>now()-x<2500):[false,false],left:Math.max(0,Math.ceil((G.end-now())/1000)),prog:progress(G),me:{id,tp:me.tp,x:me.x,y:me.y,tasks:me.tasks,done:me.done||[],em:me.em,voted:!!G.votes?.[id],cd:Math.max(0,Math.ceil((me.cd-now())/1000)),sab:Math.max(0,Math.ceil((G.sab-now())/1000))}};
 }
 function dropPlayer(room,id) {
   const G=room.G; room.sockets.delete(id); const p=G.players[id]; if(!p)return;
@@ -107,32 +115,40 @@ function dropPlayer(room,id) {
 }
 function tick(room){
   const G=room.G,t=now();
+  for(const [pid,p] of Object.entries(G.players))if(p.off&&t-p.off>GRACE)dropPlayer(room,pid);
   if(G.phase==='meet'){
     const alive=Object.keys(G.players).filter(k=>G.players[k].alive);
-    if(t>G.end||alive.every(k=>G.votes[k])){
+    if(t>G.end||alive.every(k=>G.votes[k]||G.players[k].off)){
       const counts={};alive.forEach(k=>{const v=G.votes[k];if(v)counts[v]=(counts[v]||0)+1;});
       const sorted=Object.entries(counts).sort((a,b)=>b[1]-a[1]),out=sorted[0]&&(!sorted[1]||sorted[0][1]>sorted[1][1])?G.players[sorted[0][0]]:null;
+      G.tally=Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([k,n])=>[k==='skip'?'Pas geç':(G.players[k]?.name||'?'),n]);
       if(out){out.alive=false;out.shown=true;}
       Object.assign(G,{phase:'res',end:t+5000,out:out?out.c:null,text:out?out.name+(out.role==='i'?' sabotajcıydı!':' sabotajcı değildi.'):'Kimse atılmadı.',bodies:[]});
     }
   } else if(G.phase==='res'&&t>G.end){G.phase='play';for(const p of Object.values(G.players)){spawn(p);p.cd=t+15000;}}
-  if(G.phase==='play'&&(G.win=winner(G))){G.phase='end';G.end=t+15000;}
+  if(G.phase==='play'){
+    if(G.react&&G.react.h.every(x=>t-x<2500)){G.react=null;G.sab=t+40000;}
+    G.win=winner(G)||(G.react&&t>G.react.end?'i':null);
+    if(G.win){G.phase='end';G.end=t+15000;G.react=null;for(const q of Object.values(G.players)){q.st.g++;if((G.win==='i')===(q.role==='i'))q.st.w++;}}
+  }
   for(const [pid,s] of room.sockets){if(s.connected){const state=view(room,pid);if(state)s.emit('gameState',state);}}
 }
 io.on('connection',socket=>{
   socket.data.lastActions=[];
   socket.on('joinRoom',(data={})=>{
     try{
-      const name=String(data.name||'').trim().slice(0,12),key=String(data.key||'').slice(0,80);
+      const tj=now();if(tj-(socket.data.lastJoin||0)<800)return;socket.data.lastJoin=tj;
+      const name=cleanName(data.name),key=String(data.key||'').slice(0,80);
       if(!name||!key)return socket.emit('roomError','Ad ve cihaz anahtarı gerekli.');
       let room,code;
       if(data.room){code=String(data.room).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);room=rooms.get(code);if(!room)return socket.emit('roomError','Oda bulunamadı veya sunucu yeniden başladı.');}
-      else {code=makeCode();room=makeRoom(code);}
-      const G=room.G; let id=room.owners.get(key);
-      if(!id){if(G.phase!=='lobby'||Object.keys(G.players).length>=10)return socket.emit('roomError','Oda dolu ya da oyun başladı.');id=G.hostId?`p${++G.seq}`:'h';room.owners.set(key,id);addPlayer(room,id,name);if(!G.hostId)G.hostId=id;}
-      else if(!G.players[id]){if(G.phase!=='lobby'||Object.keys(G.players).length>=10)return socket.emit('roomError','Odaya tekrar katılamadın.');addPlayer(room,id,name);}
+      else {const ip=socket.handshake.address,l=(createLog.get(ip)||[]).filter(x=>tj-x<60000);if(l.length>=5)return socket.emit('roomError','Çok fazla oda kurdun, biraz bekle.');l.push(tj);createLog.set(ip,l);code=makeCode();room=makeRoom(code);}
+      const G=room.G; if(room.banned.has(key))return socket.emit('roomError','Bu odadan çıkarıldın.');
+      let id=room.owners.get(key);
+      if(!id){if(G.phase!=='lobby'||Object.keys(G.players).length>=10)return socket.emit('roomError','Oda dolu ya da oyun başladı.');id=G.hostId?`p${++G.pid}`:'h';room.owners.set(key,id);addPlayer(room,id,name,data.look);if(!G.hostId)G.hostId=id;}
+      else if(!G.players[id]){if(G.phase!=='lobby'||Object.keys(G.players).length>=10)return socket.emit('roomError','Odaya tekrar katılamadın.');addPlayer(room,id,name,data.look);}
       const old=room.sockets.get(id);if(old&&old!==socket){old.emit('kicked');old.disconnect(true);}
-      room.sockets.set(id,socket);socket.data.roomCode=code;socket.data.playerId=id;socket.join(code);
+      if(G.players[id])G.players[id].off=0;room.sockets.set(id,socket);socket.data.roomCode=code;socket.data.playerId=id;socket.join(code);
       if(!G.hostId)G.hostId=id;
       socket.emit('joined',{id,code,isHost:G.hostId===id});
       const state=view(room,id);if(state)socket.emit('gameState',state);
@@ -146,9 +162,12 @@ io.on('connection',socket=>{
     if(m&&typeof m==='object'&&JSON.stringify(m).length<1500)act(room,id,m);
   });
   socket.on('startGame',()=>{const room=rooms.get(socket.data.roomCode);if(room)startGame(room,socket.data.playerId);});
+  socket.on('settings',s=>{const room=rooms.get(socket.data.roomCode);if(!room||room.G.hostId!==socket.data.playerId||room.G.phase!=='lobby'||!s||typeof s!=='object')return;const c=room.G.cfg,pick=(v,ok,d)=>ok.includes(v)?v:d;c.imp=pick(s.imp,[0,1,2],c.imp);c.cd=pick(s.cd,[15,25,40],c.cd);c.meet=pick(s.meet,[30,60,90],c.meet);c.spd=pick(s.spd,[0.8,1,1.25],c.spd);broadcast(room);});
+  socket.on('kick',id=>{const room=rooms.get(socket.data.roomCode);if(!room||room.G.hostId!==socket.data.playerId||room.G.phase!=='lobby'||id===room.G.hostId||!room.G.players[id])return;for(const [k,v] of room.owners)if(v===id){room.banned.add(k);}const s=room.sockets.get(id);dropPlayer(room,id);if(s){s.emit('removed');s.disconnect(true);}broadcast(room);});
   socket.on('resetGame',()=>{const room=rooms.get(socket.data.roomCode);if(room&&room.G.hostId===socket.data.playerId&&room.G.phase==='end')resetLobby(room);});
-  socket.on('disconnect',()=>{const room=rooms.get(socket.data.roomCode),id=socket.data.playerId;if(room&&id&&room.sockets.get(id)===socket)dropPlayer(room,id);});
+  socket.on('disconnect',()=>{const room=rooms.get(socket.data.roomCode),id=socket.data.playerId;if(room&&id&&room.sockets.get(id)===socket){if(room.G.phase==='lobby')dropPlayer(room,id);else if(room.G.players[id])room.G.players[id].off=now();}});
 });
 function broadcast(room){for(const [id,s] of room.sockets){if(s.connected){const state=view(room,id);if(state)s.emit('gameState',state);}}}
-setInterval(()=>{for(const [code,room] of rooms){if(!Object.keys(room.G.players).length&&room.lastEmpty&&now()-room.lastEmpty>30*60*1000){clearInterval(room.timer);rooms.delete(code);}}},60000).unref();
+setInterval(()=>{for(const [ip,l] of createLog)if(!l.some(x=>now()-x<60000))createLog.delete(ip);for(const [code,room] of rooms){if(!Object.keys(room.G.players).length&&room.lastEmpty&&now()-room.lastEmpty>30*60*1000){clearInterval(room.timer);rooms.delete(code);}}},60000).unref();
+for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{io.close(()=>process.exit(0));setTimeout(()=>process.exit(0),3000).unref();});
 server.listen(PORT,'0.0.0.0',()=>console.log(`Kör Yörünge backend listening on ${PORT}`));

@@ -28,7 +28,30 @@ Tarayıcıda `http://localhost:3000` adresini aç. `/health` adresi sunucu durum
 - Odalar RAM'de tutulur. Sunucu uyursa, yeniden başlarsa veya yeniden deploy edilirse açık odalar ve oyun ilerlemesi kaybolur.
 - Ücretsiz deneme ve küçük arkadaş grupları için uygundur; kesintisiz/rekabetçi üretim ortamı garantisi değildir.
 
+## Yeni (v1.1)
+- **Bağlantı toleransı:** Bağlantısı kopan oyuncu 40 sn içinde aynı cihazla dönerse oyuna kaldığı yerden devam eder (lobide 📴 işareti).
+- **Hayalet görevleri:** Ölen mürettebat görevlerini tamamlayabilir (önceden sunucu reddediyordu, görev çubuğu dolmayabiliyordu).
+- **Kurucu ayarları:** Sabotajcı sayısı (otomatik/1/2), etkisizleştirme bekleme süresi, toplantı süresi.
+- **Oyuncu çıkarma:** Kurucu lobide oyuncuyu atabilir (aynı odaya geri giremez).
+- **Oy dökümü:** Toplantı sonucunda kimin kaç oy aldığı gösterilir.
+- **Adil rastgelelik:** Rol/görev dağıtımı Fisher-Yates + crypto ile yapılır; hedef olarak en yakın oyuncu seçilir.
+- **Güvenlik:** Oda kurma hız sınırı (IP başına 5/dk), katılma hız sınırı, isim temizleme, düzgün SIGTERM kapanışı.
+
+## Yeni (v1.2)
+- **Reaktör sabotajı:** Sabotajcı reaktörü kritik hale getirir; 35 sn içinde Motor ve Köprü'deki panelleri iki farklı oyuncu aynı anda tutmazsa sabotajcılar kazanır. Reaktör/ışık sırasında toplantı çağrılamaz.
+- **Emote:** Oyun içinde 😀 butonuyla 6 hızlı ifade; yakındaki oyuncular baş üstünde görür.
+- **Skor tablosu:** Oda içinde galibiyet/oyun, öldürme ve görev sayıları (lobi + oyun sonu).
+- **Hız ayarı:** Kurucu ×0.8 / ×1 / ×1.25 seçebilir (sunucu hız denetimi buna göre ölçeklenir).
+- **Karakter:** 6 şapka, 5 vizör rengi, sırt çantası, ana ekranda canlı önizleme.
+
 ## Oyun sınırları
 - Oda başına 3–10 oyuncu.
 - Host/kurucu bağlantısı kesilirse sunucu mevcut bağlı oyunculardan yeni kurucu seçer.
 - Oyun state'i sunucu belleğindedir; kalıcı hesap/veritabanı sistemi bu pakete dahil değildir.
+
+## Ses sistemi (v1.3)
+- `public/audio/role-reveal.mp3`: Tur başladığında rol ekranında çalar.
+- `public/audio/sabotage-alarm.mp3`: Reaktör sabotajı başlatıldığında tüm oyuncularda çalar.
+- `public/audio/kill.mp3`: Öldüren oyuncuda ve etkisiz hale getirilen oyuncuda çalar.
+- Oyun içindeki 🔊/🔇 düğmesi eklenen ses dosyalarını da kontrol eder.
+- İki kez yüklenen aynı sabotaj alarmı dosyasının kopyası pakete eklenmedi.
