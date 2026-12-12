@@ -111,3 +111,16 @@ Duvar etkisi, mevcut haritanın oda ve koridor yürünebilir alanlarından türe
 - Arkadaş listesi bu sürümde cihazın yerel depolamasında tutulur; hesaplar arası çevrimiçi arkadaş eşitlemesi/DM sistemi değildir.
 - Kariyer istatistikleri de cihazda tutulur; sunucu belleğindeki oda skorları ayrı kalır. Tarayıcı verisi silinirse yerel kayıtlar sıfırlanır.
 - Oda ve oyun verileri RAM'de olduğundan Render yeniden başlatıldığında aktif odalar kapanır.
+
+
+## v2.1 — Profesyonel arayüz, davet doğrulama, açık odalar
+- Ana ekran artık **Oda kur** ve **Odaya katıl** olarak ayrı akışlara bölünür.
+- **Davet bağlantısı** (`https://SENIN-ADRESIN.onrender.com/#ABC123`): sayfa açılınca kod sunucuda doğrulanır. Başarılıysa oyuncunun karşısına yalnızca ad ve (gerekirse) oda şifresi alanları çıkar. Kod hatalı, oda dolu veya oyun başlamışsa nedenini anlatan bir ekran gösterilir.
+- Sunucu yeni uçlar: `POST /api/room-info` (kod doğrulama; IP başına dakikada 40 istek) ve `GET /api/rooms` (açık oda listesi). Gizli odalar listelenmez; şifreler hiçbir zaman istemciye gönderilmez.
+- Yeni socket olayları: `lobbyChat`, `transferHost`, `leaveRoom`.
+- Yeni lobi arayüzü: bağlantı paylaşımı, kurucu devri, oda şifresini değiştirme/kaldırma, lobi sohbeti, ayar düğmeleri.
+- Ayarlar: efekt sesi, ses seviyesi, titreşim (cihazda saklanır).
+- `public/manifest.webmanifest` ve `public/icon.svg` ile ana ekrana eklenebilir uygulama görünümü.
+
+### Not
+Davet bağlantısı doğrulaması sunucuda çalıştığı için Render ücretsiz planda sunucu uykudaysa ilk açılışta "Sunucu uyanıyor…" mesajı görünür; bu normaldir ve yaklaşık bir dakika sürebilir.
