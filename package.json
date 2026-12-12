@@ -1,8 +1,8 @@
 {
   "name": "kor-yorunge-backend",
-  "version": "1.4.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Kör Yörünge multiplayer backend (Socket.IO)",
+  "description": "Kör Yörünge v2 multiplayer game backend with private rooms, expanded missions and sabotage",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

@@ -61,3 +61,53 @@ Tarayıcıda `http://localhost:3000` adresini aç. `/health` adresi sunucu durum
 - **Kritik çok oyunculu hareket hatası düzeltildi:** `gameAction` olayında oyuncu kimliği yanlış socket alanından okunuyordu (`id` yerine `playerId`). Bu nedenle sunucu hareket (`pos`) ve diğer oyun eylemlerini sessizce yok sayıyordu.
 - Sunucu artık doğrulanmış `roomCode` + `playerId` üzerinden hareketleri işler; 100 ms oyun durumu yayınında diğer oyuncuların güncel konumları gönderilir.
 - Bu düzeltme, istemcinin sunucudan sürekli eski konum alıp 180 birimlik eşik aşılınca başlangıç konumuna geri sıçramasına neden olan durumu da giderir.
+
+
+## v1.5 — Oyun içi sesli konuşma
+
+- WebRTC üzerinden oda içi gerçek zamanlı ses aktarımı.
+- Bas-Konuş: mobilde mikrofon düğmesine basılı tut; masaüstünde `V` tuşunu basılı tut.
+- İlk kullanımda tarayıcı mikrofon izni ister. Mikrofon yalnızca basılı tutulurken gönderim yapar.
+- Sağdaki hoparlör düğmesi gelen sesleri sessize alır/açar.
+- Socket.IO sinyalleşmesi yalnızca aynı odadaki doğrulanmış oyuncular arasında iletilir.
+- HTTPS gerekir (Render varsayılan alan adında HTTPS sağlar). Tarayıcıda mikrofon izni verilmelidir.
+- STUN ile doğrudan bağlantı denenir. Bazı mobil/veri ağı/NAT koşullarında TURN sunucusu gerekebilir; bu sürümde ücretli TURN hizmeti eklenmemiştir.
+
+
+## v1.6 — Yakınlık ses sistemi ve bağlantı iyileştirmeleri
+- **Yakınlık sesi:** Oyun sırasında sunucu, gerçek oyuncu konumlarından her dinleyici için yalnızca ses seviyesi katsayısı hesaplar; gizli oyuncu koordinatlarını istemciye açmaz. Yaklaşık 120 oyun birimine kadar ses tam, 560 birimden sonra sessiz; aradaki mesafede kademeli azalır.
+- **Toplantı:** Toplantı aşamasında oda içindeki sesler tam seviyededir.
+- **Bağlantı:** Socket.IO yeniden bağlanma denemeleri sınırsız ve artan bekleme aralıklıdır; bağlantı geri geldiğinde mevcut cihaz anahtarıyla odaya yeniden katılmayı dener.
+- **Sunucu yükü:** Oyun mantığı 100 ms aralıkta işlerken istemcilere durum paketleri en fazla yaklaşık 6–7 kez/sn gönderilir. Hareket istemcide yumuşatılarak çizilir.
+- **Hata izolasyonu:** Tek bir odanın beklenmeyen tick hatası tüm Node sürecini düşürmesin diye oda döngüsü korumalıdır. HTTP keep-alive ve Socket.IO ping zaman aşımı değerleri mobil bağlantılara daha toleranslı hale getirildi.
+
+### Render bağlantı notu
+Render Free planında servis boşta kaldığında uykuya geçebilir ve ilk istek gecikebilir. Bu, kodla tamamen kaldırılamayan platform sınırıdır. UptimeRobot gibi harici bir izleme servisine `https://SENIN-ADRESIN.onrender.com/health` adresini 5 dakikada bir kontrol ettirebilirsin; bu, servisi uyandırmaya yardımcı olur ancak ücretsiz plan için kesintisiz çalışma garantisi vermez. Oda verileri RAM'de olduğundan gerçek sunucu yeniden başlatılırsa mevcut oyun odaları kaybolabilir.
+
+
+## v1.7 — Akustik, kararlılık ve performans
+- **Duvar/koridor ses geçirgenliği:** Sunucu, oyuncular arasındaki ses ışınını harita yürünebilir alanlarına göre örnekler. Görüş hattı duvar/boşluk kesitlerinden geçiyorsa ses seviyesi düşer; birden fazla engelde daha fazla azalır. Açık koridorlardan geçen ses daha az etkilenir.
+- **Yumuşak ses geçişi:** İstemci ses seviyesini aniden değiştirmek yerine kareler arasında yumuşatır; mesafe ve duvar etkisi daha doğal duyulur.
+- **Akustik hesap önbelleği:** Aynı oda anlık görüntüsünde oyuncu çiftinin akustik hesabı tekrar kullanılabilir; her durum yayınında önbellek yenilenir.
+- **Tek zamanlayıcı:** Her oda için ayrı 100 ms zamanlayıcı oluşturmak yerine odalar tek ortak oyun döngüsünde işlenir. Oda hataları izole edilmeye devam eder.
+- **Sağlık kontrolü:** `/health` artık uptime, aktif oda/oyuncu sayısı ve yaklaşık heap belleği döndürür.
+- **HTTP güvenlik/önbellek başlıkları:** Gereksiz Express imzası kapatıldı; temel güvenlik başlıkları ve statik dosya ETag/önbelleklemesi eklendi.
+
+### Ses davranışı notu
+Duvar etkisi, mevcut haritanın oda ve koridor yürünebilir alanlarından türetilir. Gerçek 3B duvar materyali/kapı animasyonu bulunmadığı için fiziksel akustik simülasyon değildir; harita geometrisine dayalı oyun içi ses zayıflatmasıdır.
+
+
+## v2.0 — Sosyal sistemler, özel odalar ve yeni sabotajlar
+- Oda kurarken açık/gizli oda seçimi, isteğe bağlı parola ve 4/6/8/10 oyuncu kapasitesi.
+- Odaya girişte parola sunucuda salt + scrypt özetiyle doğrulanır; parola oyun durumunda açık olarak yayınlanmaz.
+- Kurucu lobide oyuncu kapasitesi, görev sayısı (4/5/6) ve oda görünürlüğünü değiştirebilir.
+- 15 görev noktası ve ek görev çeşitleri.
+- İletişim sabotajı: mürettebat elektrik panelinde onarabilir.
+- Kapı kilitleme sabotajı: süreli acil durum; panelden erken açılabilir.
+- Cihazda saklanan arkadaş listesi ve kariyer istatistik ekranı.
+- Eski yakınlık sesi, duvar/koridor ses zayıflatması, WebRTC bas-konuş, toplantı ve reaktör sistemi korunmuştur.
+
+### v2.0 notları ve sınırlar
+- Arkadaş listesi bu sürümde cihazın yerel depolamasında tutulur; hesaplar arası çevrimiçi arkadaş eşitlemesi/DM sistemi değildir.
+- Kariyer istatistikleri de cihazda tutulur; sunucu belleğindeki oda skorları ayrı kalır. Tarayıcı verisi silinirse yerel kayıtlar sıfırlanır.
+- Oda ve oyun verileri RAM'de olduğundan Render yeniden başlatıldığında aktif odalar kapanır.

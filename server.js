@@ -6,16 +6,25 @@ const crypto = require('crypto');
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, { pingInterval: 20000, pingTimeout: 45000, maxHttpBufferSize: 1e5 });
+const io = new Server(server, { pingInterval: 25000, pingTimeout: 60000, connectTimeout: 45000, upgradeTimeout: 20000, maxHttpBufferSize: 1e5, perMessageDeflate: false });
+server.keepAliveTimeout = 65000;
+server.headersTimeout = 66000;
+server.requestTimeout = 30000;
 const PORT = process.env.PORT || 3000;
-app.use(express.static('public', { extensions: ['html'] }));
-app.get('/health', (_req, res) => res.json({ ok: true, service: 'kor-yorunge-backend', rooms: rooms.size }));
+app.disable('x-powered-by');
+app.use((req,res,next)=>{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');res.setHeader('X-Frame-Options','SAMEORIGIN');next();});
+app.use(express.static('public', { extensions: ['html'], etag: true, maxAge: '1h' }));
+app.get('/health', (_req, res) => {
+  let players=0, activeRooms=0;
+  for(const room of rooms.values()){const n=Object.keys(room.G.players).length;players+=n;if(n)activeRooms++;}
+  res.json({ok:true,service:'kor-yorunge-backend',uptime:Math.floor(process.uptime()),rooms:activeRooms,players,memory:Math.round(process.memoryUsage().heapUsed/1048576)});
+});
 
 const COL = ['#ef476f','#118ab2','#06d6a0','#ffd166','#9b5de5','#f77f00','#4cc9f0','#ff99c8','#a7c957','#e9ecef'];
 const ROOMS = [['Yemekhane',750,60,500,340],['Silah',1450,120,300,240],['Revir',350,120,280,240],['Motor',60,500,280,300],['Elektrik',450,900,320,280],['Depo',850,880,340,340],['Yönetim',1180,580,300,220],['Kalkan',1500,900,300,260],['Köprü',1700,500,260,300]];
 const HALLS = [[620,195,140,90],[1240,195,220,90],[440,350,90,290],[330,550,200,90],[150,790,90,300],[150,990,310,90],[955,390,90,500],[1040,640,150,90],[1600,350,90,300],[1600,560,110,90],[1710,790,80,120],[1470,620,150,90],[760,1000,100,90],[1180,1020,330,90]];
 const AREA = ROOMS.map(r => r.slice(1)).concat(HALLS);
-const SPOTS = [[800,100,0],[1700,160,1],[390,160,2],[100,540,1],[100,760,4],[730,940,2],[890,1180,1],[1440,620,4],[1760,1120,2],[1920,760,1]];
+const SPOTS = [[800,100,0],[1700,160,1],[390,160,2],[100,540,1],[100,760,4],[730,940,2],[890,1180,1],[1440,620,4],[1760,1120,2],[1920,760,1],[900,180,0],[1580,180,3],[500,1080,2],[1800,600,4],[1120,900,3]];
 const VENTS = [{x:400,y:320},{x:500,y:940},{x:1500,y:320},{x:1910,y:550},{x:1220,y:620}], LINK = [1,0,3,4,2];
 const TABLE = {x:1000,y:230}, PANEL = {x:500,y:1140}, RP = [{x:150,y:650},{x:1830,y:650}];
 const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
@@ -23,20 +32,46 @@ const P = (x,y) => ({x,y});
 const inA = (x,y) => AREA.some(r => x>=r[0]&&y>=r[1]&&x<=r[0]+r[2]&&y<=r[1]+r[3]);
 const walk = (x,y) => [-11,11].every(a => [-11,11].every(b => inA(x+a,y+b)));
 const walkPath = (a,b) => { const d=dist(a,b),steps=Math.max(1,Math.ceil(d/10)); for(let i=1;i<=steps;i++){const t=i/steps;if(!walk(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t))return false;} return true; };
+const DOOR_LINES = [{x:620,y1:195,y2:285},{x:1240,y1:195,y2:285},{x:1600,y1:350,y2:560},{x:440,y1:350,y2:640},{x:955,y1:390,y2:890}];
+function doorBlocked(a,b){return DOOR_LINES.some(d=>((a.x<d.x&&b.x>=d.x)||(a.x>=d.x&&b.x<d.x))&&Math.max(Math.min(a.y,b.y),d.y1)<Math.min(Math.max(a.y,b.y),d.y2));}
 const rooms = new Map();
+const voiceDistance = 560;
+// Cache pairwise acoustics once per room snapshot; the same pair is used in both directions.
+function acousticGain(room, idA, a, idB, b) {
+  const forward=idA<idB, first=forward?a:b, second=forward?b:a;
+  const key = forward ? idA+'|'+idB : idB+'|'+idA;
+  const cached = room.acousticCache?.get(key);
+  if(cached && cached.ax===first.x && cached.ay===first.y && cached.bx===second.x && cached.by===second.y) return cached.gain;
+  const d=dist(first,second); if(d>=voiceDistance)return 0;
+  const distanceGain=Math.max(0,Math.min(1,(voiceDistance-d)/440));
+  // Ray sample the walkable map union. Each contiguous non-walkable span is a wall crossing.
+  const steps=Math.max(2,Math.ceil(d/22)); let blocked=false, wallCrossings=0, blockedRun=0, maxBlockedRun=0;
+  for(let i=1;i<steps;i++){const t=i/steps,open=inA(first.x+(second.x-first.x)*t,first.y+(second.y-first.y)*t);
+    if(!open){blockedRun++;maxBlockedRun=Math.max(maxBlockedRun,blockedRun);if(!blocked){wallCrossings++;blocked=true;}}
+    else {blocked=false;blockedRun=0;}
+  }
+  let wallGain=1;
+  if(wallCrossings===1)wallGain=maxBlockedRun>=3?0.34:0.58;
+  else if(wallCrossings>=2)wallGain=0.16;
+  if(maxBlockedRun>=Math.ceil(180/22))wallGain*=0.55;
+  const gain=Math.round(distanceGain*distanceGain*wallGain*100)/100;
+  if(!room.acousticCache)room.acousticCache=new Map();
+  room.acousticCache.set(key,{ax:first.x,ay:first.y,bx:second.x,by:second.y,gain}); return gain;
+}
 const codeChars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const makeCode = () => { let c; do { c = Array.from({length:6},()=>codeChars[crypto.randomInt(codeChars.length)]).join(''); } while(rooms.has(c)); return c; };
 const now = () => Date.now();
 const GRACE = 40000;
 const shuffle = a => { a=[...a]; for(let i=a.length-1;i>0;i--){const j=crypto.randomInt(i+1);[a[i],a[j]]=[a[j],a[i]];} return a; };
+function hashRoomPassword(password){const salt=crypto.randomBytes(16);const derived=crypto.scryptSync(String(password),salt,32);return salt.toString('hex')+':'+derived.toString('hex');}
+function verifyRoomPassword(password,stored){try{const [saltHex,hashHex]=String(stored).split(':');const actual=crypto.scryptSync(String(password),Buffer.from(saltHex,'hex'),32);const expected=Buffer.from(hashHex,'hex');return expected.length===actual.length&&crypto.timingSafeEqual(actual,expected);}catch(_){return false;}}
 const cleanName = s => String(s||'').replace(/[\u0000-\u001f<>]/g,'').trim().slice(0,12);
 const createLog = new Map();
 const setLook = (p,l) => { l=l&&typeof l==='object'?l:{}; p.h=Number.isInteger(l.h)&&l.h>=0&&l.h<6?l.h:0; p.v=Number.isInteger(l.v)&&l.v>=0&&l.v<5?l.v:0; };
 
 function makeRoom(code) {
-  const G = { code, phase:'lobby', players:{}, hostId:null, bodies:[], lights:false, votes:{}, chat:[], seq:0, pid:0, cfg:{imp:0,cd:25,meet:60,spd:1}, tally:[], end:0, createdAt:now(), lastEmpty:now(), sab:0, win:null };
-  const room = { G, owners:new Map(), sockets:new Map(), banned:new Set(), timer:null };
-  room.timer = setInterval(() => tick(room), 100);
+  const G = { code, phase:'lobby', players:{}, hostId:null, bodies:[], lights:false, votes:{}, chat:[], seq:0, pid:0, cfg:{imp:0,cd:25,meet:60,spd:1,maxPlayers:10,taskCount:4,privacy:'public'}, passwordHash:null, comms:false, doorsUntil:0, tally:[], end:0, createdAt:now(), lastEmpty:now(), sab:0, win:null };
+  const room = { G, owners:new Map(), sockets:new Map(), banned:new Set(), lastStateAt:0, acousticCache:new Map() };
   rooms.set(code, room);
   return room;
 }
@@ -49,7 +84,7 @@ function addPlayer(room,id,name,look) {
 }
 function sendEvent(room,id,k) { const s=room.sockets.get(id); if(s?.connected)s.emit('gameEvent',k); }
 function resetLobby(room) {
-  const G=room.G; G.phase='lobby'; G.votes={}; G.chat=[]; G.bodies=[]; G.lights=false; G.react=null; G.win=null; G.text=''; G.out=null;
+  const G=room.G; G.phase='lobby'; G.votes={}; G.chat=[]; G.bodies=[]; G.lights=false; G.react=null; G.comms=false; G.doorsUntil=0; G.win=null; G.text=''; G.out=null;
   for(const p of Object.values(G.players)){p.role='c';p.alive=true;p.shown=false;p.done=[];p.tasks=[];p.em=1;spawn(p);}
 }
 function startGame(room,id) {
@@ -57,8 +92,8 @@ function startGame(room,id) {
   if(id!==G.hostId || G.phase!=='lobby') return;
   const ids=Object.keys(G.players); if(ids.length<3)return;
   const maxImp=Math.max(1,Math.floor((ids.length-1)/2)), nImp=G.cfg.imp?Math.min(G.cfg.imp,maxImp):(ids.length>=7?2:1), impostors=shuffle(ids).slice(0,nImp);
-  for(const pid of ids){const p=G.players[pid];spawn(p);Object.assign(p,{role:impostors.includes(pid)?'i':'c',alive:true,shown:false,em:1,cd:now()+15000,done:[],tasks:shuffle(SPOTS.map((_,i)=>i)).slice(0,4)});}
-  Object.assign(G,{phase:'play',bodies:[],lights:false,sab:now()+20000,round:++G.seq,votes:{},chat:[],tally:[],react:null,win:null});
+  for(const pid of ids){const p=G.players[pid];spawn(p);Object.assign(p,{role:impostors.includes(pid)?'i':'c',alive:true,shown:false,em:1,cd:now()+15000,done:[],tasks:shuffle(SPOTS.map((_,i)=>i)).slice(0,G.cfg.taskCount||4)});}
+  Object.assign(G,{phase:'play',comms:false,doorsUntil:0,bodies:[],lights:false,sab:now()+20000,round:++G.seq,votes:{},chat:[],tally:[],react:null,win:null});
 }
 function meeting(room,why) {
   const G=room.G; if(G.phase!=='play')return;
@@ -78,10 +113,10 @@ function act(room,id,m) {
   if(m.t==='pos'){
     p.b=Math.min(160,p.b+(t-p.at)*0.27*G.cfg.spd);p.at=t;
     if(!Number.isFinite(m.x)||!Number.isFinite(m.y)||m.tp!==p.tp)return;
-    const d=dist(p,m); if(d<=p.b&&(!p.alive||walkPath(p,m))){p.b-=d;p.x=m.x;p.y=m.y;}
+    const d=dist(p,m); if(d<=p.b&&(!p.alive||walkPath(p,m))&&(!(G.doorsUntil>t)||!doorBlocked(p,m))){p.b-=d;p.x=m.x;p.y=m.y;}
   }
   if(m.t==='emo'&&p.alive&&Number.isInteger(m.k)&&m.k>=0&&m.k<6&&t-p.eat>1500){p.emo=m.k;p.eu=t+3000;p.eat=t;}
-  if(m.t==='task'){const s=SPOTS[m.i];if(Number.isInteger(m.i)&&s&&p.role==='c'&&p.tasks.includes(m.i)&&!p.done.includes(m.i)&&dist(p,P(s[0],s[1]))<90&&t-p.last>1500){p.done.push(m.i);p.last=t;p.st.t++;}}
+  if(m.t==='task'){const s=SPOTS[m.i];if(Number.isInteger(m.i)&&s&&p.role==='c'&&p.tasks.includes(m.i)&&!p.done.includes(m.i)&&!G.comms&&dist(p,P(s[0],s[1]))<90&&t-p.last>1500){p.done.push(m.i);p.last=t;p.st.t++;}}
   if(!p.alive)return;
   if(m.t==='kill'&&imp&&t>=p.cd){
     const targetId=Object.keys(G.players).filter(k=>{const q=G.players[k];return q.alive&&q.role!=='i'&&dist(p,q)<80&&walkPath(p,q);}).sort((a,b)=>dist(p,G.players[a])-dist(p,G.players[b]))[0];
@@ -90,6 +125,10 @@ function act(room,id,m) {
   if(m.t==='report'&&G.bodies.some(b=>dist(p,b)<100))meeting(room,p.name+' bir enkaz buldu!');
   if(m.t==='em'&&p.em&&!G.lights&&!G.react&&dist(p,TABLE)<100){p.em=0;meeting(room,p.name+' toplantı çağırdı!');}
   if(m.t==='vent'&&imp){const i=VENTS.findIndex(v=>dist(p,v)<60);if(i>=0){Object.assign(p,VENTS[LINK[i]]);p.tp++;p.b=0;sendEvent(room,id,'vent');}}
+  if(m.t==='comms'&&imp&&!G.lights&&!G.react&&!G.comms&&!(G.doorsUntil>t)&&t>=G.sab){G.comms=true;G.sab=t+45000;for(const pid of Object.keys(G.players))sendEvent(room,pid,'comms');}
+  if(m.t==='fixComms'&&G.comms&&dist(p,PANEL)<100){G.comms=false;G.sab=t+35000;}
+  if(m.t==='doors'&&imp&&!G.lights&&!G.react&&!G.comms&&t>=G.sab){G.doorsUntil=t+18000;G.sab=t+45000;for(const pid of Object.keys(G.players))sendEvent(room,pid,'doors');}
+  if(m.t==='fixDoors'&&G.doorsUntil>t&&dist(p,PANEL)<100)G.doorsUntil=0;
   if(m.t==='sab2'&&imp&&!G.lights&&!G.react&&t>=G.sab){G.react={end:t+35000,h:[0,0]};for(const pid of Object.keys(G.players))sendEvent(room,pid,'alarm');}
   if(m.t==='rfix'&&G.react&&(m.i===0||m.i===1)&&dist(p,RP[m.i])<90)G.react.h[m.i]=t;
   if(m.t==='sab'&&imp&&!G.lights&&!G.react&&t>=G.sab){G.lights=true;for(const pid of Object.keys(G.players))sendEvent(room,pid,'dark');}
@@ -103,7 +142,14 @@ function view(room,id){
   for(const k of Object.keys(G.players)){const q=G.players[k],see=k===id||all||(dist(me,q)<420&&q.alive);
     players[k]={name:q.name,c:q.c,alive:q.alive||!(q.shown||all||me.role==='i'),imp:(k===id||me.role==='i'||G.phase==='end')&&q.role==='i',x:see?q.x:null,y:see?q.y:null,voted:!!G.votes?.[k],host:k===G.hostId,off:!!q.off,h:q.h,v:q.v,st:q.st,emo:see&&q.eu>now()?q.emo:-1};
   }
-  return {phase:G.phase,round:G.round,players,host:G.hostId===id,bodies:(G.bodies||[]).filter(b=>all||dist(me,b)<420),lights:G.lights,text:G.text,out:G.out,win:G.win,chat:G.chat,cfg:G.cfg,tally:G.tally,rx:G.react?Math.max(0,Math.ceil((G.react.end-now())/1000)):0,rh:G.react?G.react.h.map(x=>now()-x<2500):[false,false],left:Math.max(0,Math.ceil((G.end-now())/1000)),prog:progress(G),me:{id,tp:me.tp,x:me.x,y:me.y,tasks:me.tasks,done:me.done||[],em:me.em,voted:!!G.votes?.[id],cd:Math.max(0,Math.ceil((me.cd-now())/1000)),sab:Math.max(0,Math.ceil((G.sab-now())/1000))}};
+  // Send only an audio attenuation value, never hidden player coordinates.
+  const voiceLevels = {};
+  for (const [peerId, peer] of Object.entries(G.players)) {
+    if (peerId === id) continue;
+    const gain = G.phase === 'meet' ? 1 : G.phase === 'play' ? acousticGain(room,id,me,peerId,peer) : 0;
+    voiceLevels[peerId] = gain;
+  }
+  return {phase:G.phase,round:G.round,players,voiceLevels,host:G.hostId===id,bodies:(G.bodies||[]).filter(b=>all||dist(me,b)<420),lights:G.lights,comms:!!G.comms,doors:Math.max(0,Math.ceil(((G.doorsUntil||0)-now())/1000)),roomOptions:{password:!!room.passwordHash,cfg:G.cfg},text:G.text,out:G.out,win:G.win,chat:G.chat,cfg:G.cfg,tally:G.tally,rx:G.react?Math.max(0,Math.ceil((G.react.end-now())/1000)):0,rh:G.react?G.react.h.map(x=>now()-x<2500):[false,false],left:Math.max(0,Math.ceil((G.end-now())/1000)),prog:progress(G),me:{id,tp:me.tp,x:me.x,y:me.y,tasks:me.tasks,done:me.done||[],em:me.em,voted:!!G.votes?.[id],cd:Math.max(0,Math.ceil((me.cd-now())/1000)),sab:Math.max(0,Math.ceil((G.sab-now())/1000))}};
 }
 function dropPlayer(room,id) {
   const G=room.G; room.sockets.delete(id); const p=G.players[id]; if(!p)return;
@@ -131,7 +177,8 @@ function tick(room){
     G.win=winner(G)||(G.react&&t>G.react.end?'i':null);
     if(G.win){G.phase='end';G.end=t+15000;G.react=null;for(const q of Object.values(G.players)){q.st.g++;if((G.win==='i')===(q.role==='i'))q.st.w++;}}
   }
-  for(const [pid,s] of room.sockets){if(s.connected){const state=view(room,pid);if(state)s.emit('gameState',state);}}
+  // 6-7 state snapshots/sec are sufficient; rendering interpolates movement client-side.
+  if(t-room.lastStateAt>=150){room.lastStateAt=t;room.acousticCache.clear();for(const [pid,s] of room.sockets){if(s.connected){const state=view(room,pid);if(state)s.emit('gameState',state);}}}
 }
 io.on('connection',socket=>{
   socket.data.lastActions=[];
@@ -141,12 +188,12 @@ io.on('connection',socket=>{
       const name=cleanName(data.name),key=String(data.key||'').slice(0,80);
       if(!name||!key)return socket.emit('roomError','Ad ve cihaz anahtarı gerekli.');
       let room,code;
-      if(data.room){code=String(data.room).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);room=rooms.get(code);if(!room)return socket.emit('roomError','Oda bulunamadı veya sunucu yeniden başladı.');}
-      else {const ip=socket.handshake.address,l=(createLog.get(ip)||[]).filter(x=>tj-x<60000);if(l.length>=5)return socket.emit('roomError','Çok fazla oda kurdun, biraz bekle.');l.push(tj);createLog.set(ip,l);code=makeCode();room=makeRoom(code);}
+      if(data.room){code=String(data.room).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);room=rooms.get(code);if(!room)return socket.emit('roomError','Oda bulunamadı veya sunucu yeniden başladı.');if(room.passwordHash&&!verifyRoomPassword(data.password||'',room.passwordHash))return socket.emit('roomError','Oda şifresi hatalı.');}
+      else {const ip=socket.handshake.address,l=(createLog.get(ip)||[]).filter(x=>tj-x<60000);if(l.length>=5)return socket.emit('roomError','Çok fazla oda kurdun, biraz bekle.');l.push(tj);createLog.set(ip,l);code=makeCode();room=makeRoom(code);const o=data.roomOptions||{};room.G.cfg.maxPlayers=[4,6,8,10].includes(Number(o.maxPlayers))?Number(o.maxPlayers):10;room.G.cfg.privacy=o.privacy==='private'?'private':'public';if(o.password)room.passwordHash=hashRoomPassword(String(o.password).slice(0,32));}
       const G=room.G; if(room.banned.has(key))return socket.emit('roomError','Bu odadan çıkarıldın.');
       let id=room.owners.get(key);
-      if(!id){if(G.phase!=='lobby'||Object.keys(G.players).length>=10)return socket.emit('roomError','Oda dolu ya da oyun başladı.');id=G.hostId?`p${++G.pid}`:'h';room.owners.set(key,id);addPlayer(room,id,name,data.look);if(!G.hostId)G.hostId=id;}
-      else if(!G.players[id]){if(G.phase!=='lobby'||Object.keys(G.players).length>=10)return socket.emit('roomError','Odaya tekrar katılamadın.');addPlayer(room,id,name,data.look);}
+      if(!id){if(G.phase!=='lobby'||Object.keys(G.players).length>=(G.cfg.maxPlayers||10))return socket.emit('roomError','Oda dolu ya da oyun başladı.');id=G.hostId?`p${++G.pid}`:'h';room.owners.set(key,id);addPlayer(room,id,name,data.look);if(!G.hostId)G.hostId=id;}
+      else if(!G.players[id]){if(G.phase!=='lobby'||Object.keys(G.players).length>=(G.cfg.maxPlayers||10))return socket.emit('roomError','Odaya tekrar katılamadın.');addPlayer(room,id,name,data.look);}
       const old=room.sockets.get(id);if(old&&old!==socket){old.emit('kicked');old.disconnect(true);}
       if(G.players[id])G.players[id].off=0;room.sockets.set(id,socket);socket.data.roomCode=code;socket.data.playerId=id;socket.join(code);
       if(!G.hostId)G.hostId=id;
@@ -154,6 +201,38 @@ io.on('connection',socket=>{
       const state=view(room,id);if(state)socket.emit('gameState',state);
       broadcast(room);
     }catch(err){console.error('joinRoom:',err);socket.emit('roomError','Sunucuya katılırken hata oluştu.');}
+  });
+  // WebRTC voice signaling is relayed only between authenticated players in the same room.
+  socket.on('voice:join',()=>{
+    const roomCode=socket.data.roomCode,id=socket.data.playerId;
+    const room=rooms.get(roomCode);
+    if(!room||!id||room.sockets.get(id)!==socket)return;
+    socket.data.voiceJoined=true;
+    const peers=[];
+    for(const [peerId,peerSocket] of room.sockets){
+      if(peerId!==id&&peerSocket.connected&&peerSocket.data.voiceJoined)peers.push(peerId);
+    }
+    socket.emit('voice:peers',peers);
+    for(const [peerId,peerSocket] of room.sockets){
+      if(peerId!==id&&peerSocket.connected&&peerSocket.data.voiceJoined)peerSocket.emit('voice:peer-joined',id);
+    }
+  });
+  socket.on('voice:signal',packet=>{
+    const room=rooms.get(socket.data.roomCode),from=socket.data.playerId;
+    if(!room||!from||room.sockets.get(from)!==socket||!socket.data.voiceJoined||!packet||typeof packet!=='object')return;
+    const to=String(packet.to||'').slice(0,32),target=room.sockets.get(to),data=packet.data;
+    if(!target||!target.connected||!target.data.voiceJoined||to===from||!data||typeof data!=='object')return;
+    const kind=data.type;
+    if(!['offer','answer','ice'].includes(kind)||JSON.stringify(data).length>20000)return;
+    target.emit('voice:signal',{from,data});
+  });
+  socket.on('voice:leave',()=>{
+    const room=rooms.get(socket.data.roomCode),id=socket.data.playerId;
+    if(!room||!id||!socket.data.voiceJoined)return;
+    socket.data.voiceJoined=false;
+    for(const [peerId,peerSocket] of room.sockets){
+      if(peerId!==id&&peerSocket.connected&&peerSocket.data.voiceJoined)peerSocket.emit('voice:peer-left',id);
+    }
   });
   socket.on('gameAction',m=>{
     // joinRoom stores the authenticated player identifier as `playerId`.
@@ -165,12 +244,29 @@ io.on('connection',socket=>{
     if(m&&typeof m==='object'&&JSON.stringify(m).length<1500)act(room,id,m);
   });
   socket.on('startGame',()=>{const room=rooms.get(socket.data.roomCode);if(room)startGame(room,socket.data.playerId);});
-  socket.on('settings',s=>{const room=rooms.get(socket.data.roomCode);if(!room||room.G.hostId!==socket.data.playerId||room.G.phase!=='lobby'||!s||typeof s!=='object')return;const c=room.G.cfg,pick=(v,ok,d)=>ok.includes(v)?v:d;c.imp=pick(s.imp,[0,1,2],c.imp);c.cd=pick(s.cd,[15,25,40],c.cd);c.meet=pick(s.meet,[30,60,90],c.meet);c.spd=pick(s.spd,[0.8,1,1.25],c.spd);broadcast(room);});
+  socket.on('settings',s=>{const room=rooms.get(socket.data.roomCode);if(!room||room.G.hostId!==socket.data.playerId||room.G.phase!=='lobby'||!s||typeof s!=='object')return;const c=room.G.cfg,pick=(v,ok,d)=>ok.includes(v)?v:d;c.imp=pick(s.imp,[0,1,2],c.imp);c.cd=pick(s.cd,[15,25,40],c.cd);c.meet=pick(s.meet,[30,60,90],c.meet);c.spd=pick(s.spd,[0.8,1,1.25],c.spd);c.maxPlayers=pick(s.maxPlayers,[4,6,8,10],c.maxPlayers||10);c.taskCount=pick(s.taskCount,[4,5,6],c.taskCount||4);c.privacy=pick(s.privacy,['public','private'],c.privacy||'public');if(typeof s.password==='string'){const pw=s.password.slice(0,32);room.passwordHash=pw?hashRoomPassword(pw):null;}broadcast(room);});
   socket.on('kick',id=>{const room=rooms.get(socket.data.roomCode);if(!room||room.G.hostId!==socket.data.playerId||room.G.phase!=='lobby'||id===room.G.hostId||!room.G.players[id])return;for(const [k,v] of room.owners)if(v===id){room.banned.add(k);}const s=room.sockets.get(id);dropPlayer(room,id);if(s){s.emit('removed');s.disconnect(true);}broadcast(room);});
   socket.on('resetGame',()=>{const room=rooms.get(socket.data.roomCode);if(room&&room.G.hostId===socket.data.playerId&&room.G.phase==='end')resetLobby(room);});
-  socket.on('disconnect',()=>{const room=rooms.get(socket.data.roomCode),id=socket.data.playerId;if(room&&id&&room.sockets.get(id)===socket){if(room.G.phase==='lobby')dropPlayer(room,id);else if(room.G.players[id])room.G.players[id].off=now();}});
+  socket.on('disconnect',()=>{
+    const room=rooms.get(socket.data.roomCode),id=socket.data.playerId;
+    if(room&&id&&socket.data.voiceJoined){
+      for(const [peerId,peerSocket] of room.sockets){
+        if(peerId!==id&&peerSocket.connected&&peerSocket.data.voiceJoined)peerSocket.emit('voice:peer-left',id);
+      }
+      socket.data.voiceJoined=false;
+    }
+    if(room&&id&&room.sockets.get(id)===socket){if(room.G.phase==='lobby')dropPlayer(room,id);else if(room.G.players[id])room.G.players[id].off=now();}
+  });
 });
 function broadcast(room){for(const [id,s] of room.sockets){if(s.connected){const state=view(room,id);if(state)s.emit('gameState',state);}}}
-setInterval(()=>{for(const [ip,l] of createLog)if(!l.some(x=>now()-x<60000))createLog.delete(ip);for(const [code,room] of rooms){if(!Object.keys(room.G.players).length&&room.lastEmpty&&now()-room.lastEmpty>30*60*1000){clearInterval(room.timer);rooms.delete(code);}}},60000).unref();
+// One shared scheduler avoids creating a separate 10 Hz timer for every room.
+setInterval(()=>{
+  for(const [code,room] of rooms){
+    try{tick(room);}catch(err){console.error('Room tick failed:',code,err);}
+    if(!Object.keys(room.G.players).length&&room.lastEmpty&&now()-room.lastEmpty>30*60*1000)rooms.delete(code);
+  }
+  for(const [ip,l] of createLog)if(!l.some(x=>now()-x<60000))createLog.delete(ip);
+},100).unref();
+setInterval(()=>{for(const room of rooms.values())if(room.acousticCache.size>256)room.acousticCache.clear();},30000).unref();
 for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{io.close(()=>process.exit(0));setTimeout(()=>process.exit(0),3000).unref();});
 server.listen(PORT,'0.0.0.0',()=>console.log(`Kör Yörünge backend listening on ${PORT}`));
