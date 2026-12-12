@@ -1,12 +1,13 @@
 {
   "name": "kor-yorunge-backend",
-  "version": "2.1.0",
+  "version": "2.3.0",
   "private": true,
-  "description": "Kör Yörünge v2 multiplayer game backend with private rooms, invite validation, public room list, expanded missions and sabotage",
+  "description": "Kör Yörünge v2.3 multiplayer game with account storage, 15 astronaut suits, new tasks and sabotage systems",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js"
+    "dev": "node --watch server.js",
+    "test": "node --test"
   },
   "engines": {
     "node": ">=20"
@@ -14,5 +15,8 @@
   "dependencies": {
     "express": "^4.21.2",
     "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.1"
   }
 }

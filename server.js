@@ -3,6 +3,7 @@ const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
 const crypto = require('crypto');
+const store = require('./storage');
 
 const app = express();
 const server = http.createServer(app);
@@ -19,6 +20,28 @@ app.get('/health', (_req, res) => {
   for(const room of rooms.values()){const n=Object.keys(room.G.players).length;players+=n;if(n)activeRooms++;}
   res.json({ok:true,service:'kor-yorunge-backend',uptime:Math.floor(process.uptime()),rooms:activeRooms,players,memory:Math.round(process.memoryUsage().heapUsed/1048576)});
 });
+
+// ---- Kalıcı hesaplar, profil, kozmetik ve arkadaş sistemi ----
+const AUTH_SECRET=process.env.AUTH_SECRET||crypto.randomBytes(32).toString('hex');
+const authLog=new Map();
+const accountName=s=>String(s||'').trim().toLowerCase();
+const validAccount=s=>/^[a-z0-9_]{3,18}$/.test(s);
+function passHash(password,salt){return crypto.scryptSync(password,salt,64).toString('hex');}
+function makeToken(username){const payload=Buffer.from(JSON.stringify({u:username,exp:Date.now()+30*86400000})).toString('base64url');const sig=crypto.createHmac('sha256',AUTH_SECRET).update(payload).digest('base64url');return payload+'.'+sig;}
+function tokenUser(req){try{const t=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');const [p,sig]=t.split('.');const expected=crypto.createHmac('sha256',AUTH_SECRET).update(p).digest();const actual=Buffer.from(sig,'base64url');if(actual.length!==expected.length||!crypto.timingSafeEqual(actual,expected))return null;const d=JSON.parse(Buffer.from(p,'base64url'));return d.exp>Date.now()&&validAccount(d.u)?d.u:null;}catch(_){return null;}}
+function authRequired(req,res,next){const u=tokenUser(req);if(!u)return res.status(401).json({ok:false,error:'Oturum geçersiz veya süresi dolmuş.'});req.account=u;next();}
+function accountLimit(req,res){const ip=req.ip||'?',t=Date.now(),a=(authLog.get(ip)||[]).filter(x=>t-x<60000);if(a.length>=12){res.status(429).json({ok:false,error:'Çok fazla deneme. Bir dakika bekle.'});return true;}a.push(t);authLog.set(ip,a);return false;}
+app.get('/api/storage-status',(_req,res)=>res.json({ok:true,mode:store.mode,persistent:store.remote,notice:store.remote?'Supabase kalıcı depolama bağlı.':'Yerel JSON depolama aktif; Render ücretsiz instance yeniden oluşturulursa dosya kaybolabilir. Supabase bağlayın.'}));
+app.post('/api/account/register',async(req,res)=>{try{if(accountLimit(req,res))return;const username=accountName(req.body?.username),password=String(req.body?.password||'');if(!validAccount(username))return res.status(400).json({ok:false,error:'Kullanıcı adı 3-18 karakter; harf, rakam ve _ kullan.'});if(password.length<8||password.length>128)return res.status(400).json({ok:false,error:'Şifre 8-128 karakter olmalı.'});if(await store.get('account:'+username))return res.status(409).json({ok:false,error:'Bu kullanıcı adı zaten kullanılıyor.'});const salt=crypto.randomBytes(16).toString('hex');const account={username,salt,passwordHash:passHash(password,salt),createdAt:Date.now(),profile:{displayName:username,look:{h:0,v:0,skin:0,accessory:0}},stats:{games:0,wins:0,kills:0,tasks:0,crew:0,impostor:0,xp:0,level:1},cosmetics:{owned:['skin-0','hat-0'],equipped:{skin:0,hat:0}},friends:[]};const created=await store.create('account:'+username,account);if(!created)return res.status(409).json({ok:false,error:'Bu kullanıcı adı zaten kullanılıyor.'});res.json({ok:true,token:makeToken(username),account:publicAccount(account)});}catch(e){console.error('register',e);res.status(503).json({ok:false,error:'Hesap depolama servisine ulaşılamadı.'});}});
+app.post('/api/account/login',async(req,res)=>{try{if(accountLimit(req,res))return;const username=accountName(req.body?.username),password=String(req.body?.password||'');const a=validAccount(username)?await store.get('account:'+username):null;if(!a||!crypto.timingSafeEqual(Buffer.from(passHash(password,a.salt),'hex'),Buffer.from(a.passwordHash,'hex')))return res.status(401).json({ok:false,error:'Kullanıcı adı veya şifre hatalı.'});res.json({ok:true,token:makeToken(username),account:publicAccount(a)});}catch(e){console.error('login',e);res.status(503).json({ok:false,error:'Hesap servisi geçici olarak kullanılamıyor.'});}});
+function publicAccount(a){return {username:a.username,profile:a.profile,stats:a.stats,cosmetics:a.cosmetics,friends:a.friends||[]};}
+app.get('/api/account/me',authRequired,async(req,res)=>{const a=await store.get('account:'+req.account);if(!a)return res.status(404).json({ok:false});res.json({ok:true,account:publicAccount(a)});});
+app.put('/api/account/profile',authRequired,async(req,res)=>{try{const a=await store.get('account:'+req.account);if(!a)return res.status(404).json({ok:false});const p=req.body?.profile||{};a.profile={displayName:String(p.displayName||a.username).replace(/[<>\x00-\x1f]/g,'').slice(0,18),look:{h:Number.isInteger(p.look?.h)?Math.max(0,Math.min(5,p.look.h)):0,v:Number.isInteger(p.look?.v)?Math.max(0,Math.min(4,p.look.v)):0,skin:Number.isInteger(p.look?.skin)?Math.max(0,Math.min(14,p.look.skin)):0,accessory:Number.isInteger(p.look?.accessory)?Math.max(0,Math.min(7,p.look.accessory)):0}};if(p.cosmetics&&typeof p.cosmetics==='object')a.cosmetics=p.cosmetics;await store.put('account:'+req.account,a);res.json({ok:true,account:publicAccount(a)});}catch(e){res.status(503).json({ok:false,error:'Profil kaydedilemedi.'});}});
+app.post('/api/account/stats',authRequired,async(req,res)=>{try{const a=await store.get('account:'+req.account);if(!a)return res.status(404).json({ok:false});const d=req.body||{};for(const k of ['games','wins','kills','tasks','crew','impostor','xp'])if(Number.isFinite(d[k]))a.stats[k]=Math.max(0,Math.min(1e9,Math.floor(d[k])));a.stats.level=Math.max(1,Math.floor(Math.sqrt(a.stats.xp/100))+1);await store.put('account:'+req.account,a);res.json({ok:true,stats:a.stats});}catch(e){res.status(503).json({ok:false,error:'İstatistikler kaydedilemedi.'});}});
+app.get('/api/account/friends',authRequired,async(req,res)=>{try{const rows=await store.list('friend:'+req.account+':');const friends=[];for(const r of rows){const u=r.payload?.username;if(u&&await store.get('account:'+u))friends.push({username:u,since:r.payload.since});}res.json({ok:true,friends});}catch(e){res.status(503).json({ok:false,error:'Arkadaş listesi alınamadı.'});}});
+app.post('/api/account/friends',authRequired,async(req,res)=>{try{const friend=accountName(req.body?.username);if(!validAccount(friend)||friend===req.account)return res.status(400).json({ok:false,error:'Geçerli bir farklı kullanıcı adı gir.'});const target=await store.get('account:'+friend);if(!target)return res.status(404).json({ok:false,error:'Bu hesap bulunamadı.'});const own=await store.get('account:'+req.account);await store.put('friend:'+req.account+':'+friend,{username:friend,since:Date.now()});await store.put('friend:'+friend+':'+req.account,{username:req.account,since:Date.now()});res.json({ok:true,username:friend});}catch(e){res.status(503).json({ok:false,error:'Arkadaş eklenemedi.'});}});
+app.delete('/api/account/friends/:username',authRequired,async(req,res)=>{const friend=accountName(req.params.username);await store.del('friend:'+req.account+':'+friend);await store.del('friend:'+friend+':'+req.account);res.json({ok:true});});
+
 
 // ---- Davet doğrulama ve açık oda listesi ----
 const apiLog = new Map();
@@ -49,10 +72,10 @@ app.get('/api/rooms', (req, res) => {
 });
 
 const COL = ['#ef476f','#118ab2','#06d6a0','#ffd166','#9b5de5','#f77f00','#4cc9f0','#ff99c8','#a7c957','#e9ecef'];
-const ROOMS = [['Yemekhane',750,60,500,340],['Silah',1450,120,300,240],['Revir',350,120,280,240],['Motor',60,500,280,300],['Elektrik',450,900,320,280],['Depo',850,880,340,340],['Yönetim',1180,580,300,220],['Kalkan',1500,900,300,260],['Köprü',1700,500,260,300]];
-const HALLS = [[620,195,140,90],[1240,195,220,90],[440,350,90,290],[330,550,200,90],[150,790,90,300],[150,990,310,90],[955,390,90,500],[1040,640,150,90],[1600,350,90,300],[1600,560,110,90],[1710,790,80,120],[1470,620,150,90],[760,1000,100,90],[1180,1020,330,90]];
+const ROOMS = [['Ana Kontrol',750,60,500,340],['Güvenlik',1450,120,300,240],['Medikal',350,120,280,240],['Motor',60,500,280,300],['Elektrik',450,900,320,280],['Depo',850,880,340,340],['Yönetim',1180,580,300,220],['Reaktör',1500,900,300,260],['Haberleşme',1700,500,260,300],['Laboratuvar',700,450,240,200],['Yaşam Alanları',1120,420,250,150],['Hava Kilidi',50,80,250,260],['Gözlem Güvertesi',1760,70,240,220],['Biyoloji Serası',50,1090,300,160],['Kargo Ek Deposu',1780,1050,220,170]];
+const HALLS = [[620,195,140,90],[1240,195,220,90],[440,350,90,290],[330,550,200,90],[150,790,90,300],[150,990,310,90],[955,390,90,500],[1040,640,150,90],[1600,350,90,300],[1600,560,110,90],[1710,790,80,120],[1470,620,150,90],[760,1000,100,90],[1180,1020,330,90],[900,520,100,80],[1040,500,110,90],[250,190,100,90],[1650,170,110,90],[150,1040,90,100],[1800,900,90,160]];
 const AREA = ROOMS.map(r => r.slice(1)).concat(HALLS);
-const SPOTS = [[800,100,0],[1700,160,1],[390,160,2],[100,540,1],[100,760,4],[730,940,2],[890,1180,1],[1440,620,4],[1760,1120,2],[1920,760,1],[900,180,0],[1580,180,3],[500,1080,2],[1800,600,4],[1120,900,3]];
+const SPOTS = [[800,100,0],[1700,160,1],[390,160,2],[100,540,1],[100,760,4],[730,940,5],[890,1180,6],[1440,620,7],[1760,1120,8],[1920,760,9],[900,180,0],[1580,180,3],[500,1080,2],[1800,600,4],[1120,900,5]];
 const VENTS = [{x:400,y:320},{x:500,y:940},{x:1500,y:320},{x:1910,y:550},{x:1220,y:620}], LINK = [1,0,3,4,2];
 const TABLE = {x:1000,y:230}, PANEL = {x:500,y:1140}, RP = [{x:150,y:650},{x:1830,y:650}];
 const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
@@ -95,10 +118,10 @@ function hashRoomPassword(password){const salt=crypto.randomBytes(16);const deri
 function verifyRoomPassword(password,stored){try{const [saltHex,hashHex]=String(stored).split(':');const actual=crypto.scryptSync(String(password),Buffer.from(saltHex,'hex'),32);const expected=Buffer.from(hashHex,'hex');return expected.length===actual.length&&crypto.timingSafeEqual(actual,expected);}catch(_){return false;}}
 const cleanName = s => String(s||'').replace(/[\u0000-\u001f<>]/g,'').trim().slice(0,12);
 const createLog = new Map();
-const setLook = (p,l) => { l=l&&typeof l==='object'?l:{}; p.h=Number.isInteger(l.h)&&l.h>=0&&l.h<6?l.h:0; p.v=Number.isInteger(l.v)&&l.v>=0&&l.v<5?l.v:0; };
+const setLook = (p,l) => { l=l&&typeof l==='object'?l:{}; p.h=Number.isInteger(l.h)&&l.h>=0&&l.h<6?l.h:0; p.v=Number.isInteger(l.v)&&l.v>=0&&l.v<5?l.v:0; p.skin=Number.isInteger(l.skin)&&l.skin>=0&&l.skin<15?l.skin:0; p.accessory=Number.isInteger(l.accessory)&&l.accessory>=0&&l.accessory<8?l.accessory:0; };
 
 function makeRoom(code) {
-  const G = { code, phase:'lobby', players:{}, hostId:null, bodies:[], lights:false, votes:{}, chat:[], lobbyChat:[], seq:0, pid:0, cfg:{imp:0,cd:25,meet:60,spd:1,maxPlayers:10,taskCount:4,privacy:'public'}, passwordHash:null, comms:false, doorsUntil:0, tally:[], end:0, createdAt:now(), lastEmpty:now(), sab:0, win:null };
+  const G = { code, phase:'lobby', players:{}, hostId:null, bodies:[], lights:false, oxygenEnd:0, camerasUntil:0, votes:{}, chat:[], lobbyChat:[], seq:0, pid:0, cfg:{imp:0,cd:25,meet:60,spd:1,maxPlayers:10,taskCount:4,privacy:'public'}, passwordHash:null, comms:false, doorsUntil:0, tally:[], end:0, createdAt:now(), lastEmpty:now(), sab:0, win:null };
   const room = { G, owners:new Map(), sockets:new Map(), banned:new Set(), lastStateAt:0, acousticCache:new Map() };
   rooms.set(code, room);
   return room;
@@ -112,16 +135,16 @@ function addPlayer(room,id,name,look) {
 }
 function sendEvent(room,id,k) { const s=room.sockets.get(id); if(s?.connected)s.emit('gameEvent',k); }
 function resetLobby(room) {
-  const G=room.G; G.phase='lobby'; G.votes={}; G.chat=[]; G.bodies=[]; G.lights=false; G.react=null; G.comms=false; G.doorsUntil=0; G.win=null; G.text=''; G.out=null;
+  const G=room.G; G.phase='lobby'; G.votes={}; G.chat=[]; G.bodies=[]; G.lights=false; G.react=null; G.comms=false; G.doorsUntil=0; G.oxygenEnd=0; G.camerasUntil=0; G.win=null; G.text=''; G.out=null;
   for(const p of Object.values(G.players)){p.role='c';p.alive=true;p.shown=false;p.done=[];p.tasks=[];p.em=1;spawn(p);}
 }
 function startGame(room,id) {
   const G=room.G;
   if(id!==G.hostId || G.phase!=='lobby') return;
-  const ids=Object.keys(G.players); if(ids.length<3)return;
+  const ids=Object.keys(G.players); if(ids.length<4)return;
   const maxImp=Math.max(1,Math.floor((ids.length-1)/2)), nImp=G.cfg.imp?Math.min(G.cfg.imp,maxImp):(ids.length>=7?2:1), impostors=shuffle(ids).slice(0,nImp);
   for(const pid of ids){const p=G.players[pid];spawn(p);Object.assign(p,{role:impostors.includes(pid)?'i':'c',alive:true,shown:false,em:1,cd:now()+15000,done:[],tasks:shuffle(SPOTS.map((_,i)=>i)).slice(0,G.cfg.taskCount||4)});}
-  Object.assign(G,{phase:'play',comms:false,doorsUntil:0,bodies:[],lights:false,sab:now()+20000,round:++G.seq,votes:{},chat:[],tally:[],react:null,win:null});
+  Object.assign(G,{phase:'play',comms:false,doorsUntil:0,oxygenEnd:0,camerasUntil:0,bodies:[],lights:false,sab:now()+20000,round:++G.seq,votes:{},chat:[],tally:[],react:null,win:null});
 }
 function meeting(room,why) {
   const G=room.G; if(G.phase!=='play')return;
@@ -157,7 +180,11 @@ function act(room,id,m) {
   if(m.t==='fixComms'&&G.comms&&dist(p,PANEL)<100){G.comms=false;G.sab=t+35000;}
   if(m.t==='doors'&&imp&&!G.lights&&!G.react&&!G.comms&&t>=G.sab){G.doorsUntil=t+18000;G.sab=t+45000;for(const pid of Object.keys(G.players))sendEvent(room,pid,'doors');}
   if(m.t==='fixDoors'&&G.doorsUntil>t&&dist(p,PANEL)<100)G.doorsUntil=0;
-  if(m.t==='sab2'&&imp&&!G.lights&&!G.react&&t>=G.sab){G.react={end:t+35000,h:[0,0]};for(const pid of Object.keys(G.players))sendEvent(room,pid,'alarm');}
+  if(m.t==='oxygen'&&imp&&!G.lights&&!G.react&&!G.comms&&t>=G.sab&&!G.oxygenEnd){G.oxygenEnd=t+30000;G.sab=t+45000;for(const pid of Object.keys(G.players))sendEvent(room,pid,'oxygen');}
+  if(m.t==='fixOxygen'&&G.oxygenEnd>t&&dist(p,PANEL)<100)G.oxygenEnd=0;
+  if(m.t==='cameras'&&imp&&!G.lights&&!G.react&&!G.comms&&t>=G.sab&&!G.camerasUntil){G.camerasUntil=t+40000;G.sab=t+45000;for(const pid of Object.keys(G.players))sendEvent(room,pid,'cameras');}
+  if(m.t==='fixCameras'&&G.camerasUntil>t&&dist(p,P(1500,220))<110)G.camerasUntil=0;
+  if(m.t==='sab2'&&imp&&!G.lights&&!G.react&&t>=G.sab){G.react={end:t+30000,h:[0,0]};for(const pid of Object.keys(G.players))sendEvent(room,pid,'alarm');}
   if(m.t==='rfix'&&G.react&&(m.i===0||m.i===1)&&dist(p,RP[m.i])<90)G.react.h[m.i]=t;
   if(m.t==='sab'&&imp&&!G.lights&&!G.react&&t>=G.sab){G.lights=true;for(const pid of Object.keys(G.players))sendEvent(room,pid,'dark');}
   if(m.t==='fix'&&G.lights&&dist(p,PANEL)<90){G.lights=false;G.sab=t+40000;}
@@ -168,7 +195,7 @@ function view(room,id){
   const G=room.G,me=G.players[id]; if(!me)return null;
   const all=G.phase!=='play'||!me.alive,players={};
   for(const k of Object.keys(G.players)){const q=G.players[k],see=k===id||all||(dist(me,q)<420&&q.alive);
-    players[k]={name:q.name,c:q.c,alive:q.alive||!(q.shown||all||me.role==='i'),imp:(k===id||me.role==='i'||G.phase==='end')&&q.role==='i',x:see?q.x:null,y:see?q.y:null,voted:!!G.votes?.[k],host:k===G.hostId,off:!!q.off,h:q.h,v:q.v,st:q.st,emo:see&&q.eu>now()?q.emo:-1};
+    players[k]={name:q.name,c:q.c,alive:q.alive||!(q.shown||all||me.role==='i'),imp:(k===id||me.role==='i'||G.phase==='end')&&q.role==='i',x:see?q.x:null,y:see?q.y:null,voted:!!G.votes?.[k],host:k===G.hostId,off:!!q.off,h:q.h,v:q.v,skin:q.skin||0,accessory:q.accessory||0,st:q.st,emo:see&&q.eu>now()?q.emo:-1};
   }
   // Send only an audio attenuation value, never hidden player coordinates.
   const voiceLevels = {};
@@ -177,7 +204,7 @@ function view(room,id){
     const gain = G.phase === 'meet' ? 1 : G.phase === 'play' ? acousticGain(room,id,me,peerId,peer) : 0;
     voiceLevels[peerId] = gain;
   }
-  return {phase:G.phase,round:G.round,players,voiceLevels,host:G.hostId===id,bodies:(G.bodies||[]).filter(b=>all||dist(me,b)<420),lights:G.lights,comms:!!G.comms,doors:Math.max(0,Math.ceil(((G.doorsUntil||0)-now())/1000)),roomOptions:{password:!!room.passwordHash,cfg:G.cfg},text:G.text,out:G.out,win:G.win,chat:G.chat,lobbyChat:G.phase==='lobby'?G.lobbyChat:undefined,cfg:G.cfg,tally:G.tally,rx:G.react?Math.max(0,Math.ceil((G.react.end-now())/1000)):0,rh:G.react?G.react.h.map(x=>now()-x<2500):[false,false],left:Math.max(0,Math.ceil((G.end-now())/1000)),prog:progress(G),me:{id,tp:me.tp,x:me.x,y:me.y,tasks:me.tasks,done:me.done||[],em:me.em,voted:!!G.votes?.[id],cd:Math.max(0,Math.ceil((me.cd-now())/1000)),sab:Math.max(0,Math.ceil((G.sab-now())/1000))}};
+  return {phase:G.phase,round:G.round,players,voiceLevels,host:G.hostId===id,bodies:(G.bodies||[]).filter(b=>all||dist(me,b)<420),lights:G.lights,comms:!!G.comms,oxygen:Math.max(0,Math.ceil((G.oxygenEnd-now())/1000)),cameras:Math.max(0,Math.ceil((G.camerasUntil-now())/1000)),doors:Math.max(0,Math.ceil(((G.doorsUntil||0)-now())/1000)),roomOptions:{password:!!room.passwordHash,cfg:G.cfg},text:G.text,out:G.out,win:G.win,chat:G.chat,lobbyChat:G.phase==='lobby'?G.lobbyChat:undefined,cfg:G.cfg,tally:G.tally,rx:G.react?Math.max(0,Math.ceil((G.react.end-now())/1000)):0,rh:G.react?G.react.h.map(x=>now()-x<2500):[false,false],left:Math.max(0,Math.ceil((G.end-now())/1000)),prog:progress(G),me:{id,tp:me.tp,x:me.x,y:me.y,tasks:me.tasks,done:me.done||[],em:me.em,voted:!!G.votes?.[id],cd:Math.max(0,Math.ceil((me.cd-now())/1000)),sab:Math.max(0,Math.ceil((G.sab-now())/1000))}};
 }
 function dropPlayer(room,id) {
   const G=room.G; room.sockets.delete(id); const p=G.players[id]; if(!p)return;
@@ -202,7 +229,7 @@ function tick(room){
   } else if(G.phase==='res'&&t>G.end){G.phase='play';for(const p of Object.values(G.players)){spawn(p);p.cd=t+15000;}}
   if(G.phase==='play'){
     if(G.react&&G.react.h.every(x=>t-x<2500)){G.react=null;G.sab=t+40000;}
-    G.win=winner(G)||(G.react&&t>G.react.end?'i':null);
+    G.win=winner(G)||(G.react&&t>G.react.end?'i':null)||(G.oxygenEnd&&t>G.oxygenEnd?'i':null);
     if(G.win){G.phase='end';G.end=t+15000;G.react=null;for(const q of Object.values(G.players)){q.st.g++;if((G.win==='i')===(q.role==='i'))q.st.w++;}}
   }
   // 6-7 state snapshots/sec are sufficient; rendering interpolates movement client-side.
@@ -311,6 +338,7 @@ setInterval(()=>{
   }
   for(const [ip,l] of createLog)if(!l.some(x=>now()-x<60000))createLog.delete(ip);
   for(const [ip,l] of apiLog)if(!l.some(x=>now()-x<60000))apiLog.delete(ip);
+  for(const [ip,l] of authLog)if(!l.some(x=>now()-x<60000))authLog.delete(ip);
 },100).unref();
 setInterval(()=>{for(const room of rooms.values())if(room.acousticCache.size>256)room.acousticCache.clear();},30000).unref();
 for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{io.close(()=>process.exit(0));setTimeout(()=>process.exit(0),3000).unref();});
