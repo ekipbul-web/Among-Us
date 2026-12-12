@@ -69,12 +69,29 @@ input::placeholder{color:#fff7}
 #role.on{display:flex;animation:rv 3.2s forwards}@keyframes rv{0%{opacity:0}12%,82%{opacity:1}100%{opacity:0}}
 #role b{display:block;font-size:46px;letter-spacing:5px;margin:6px 0;animation:zm 3.2s}@keyframes zm{0%{transform:scale(2.4)}15%{transform:scale(1)}}
 #role small{letter-spacing:6px;opacity:.7}#role span{display:block;opacity:.85}
+#voiceDock{position:fixed;z-index:8;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);transform:translateX(-50%);display:none;align-items:center;gap:7px;padding:7px 9px;border:1px solid #ffffff35;border-radius:18px;background:#090817eF;box-shadow:0 8px 28px #0009;pointer-events:auto;white-space:nowrap}
+#voiceDock.on{display:flex}#ptt{min-width:142px;height:48px;padding:0 16px;border-radius:14px;background:linear-gradient(135deg,#4cc9f0,#118ab2);color:#061522;font-weight:900;touch-action:none;user-select:none;-webkit-user-select:none}
+#ptt.talking{background:linear-gradient(135deg,#06d6a0,#11845e);color:#041a13;box-shadow:0 0 0 5px #06d6a044}
+#ptt:disabled{opacity:.55}#voiceOut{width:44px;height:44px;padding:0;background:#ffffff20;color:#fff;border:1px solid #ffffff30}
+#voiceStatus{font-size:11px;max-width:90px;white-space:normal;line-height:1.2;color:#dce6ff}
+#voiceAudio{display:none}
+@media(max-width:420px){#voiceDock{bottom:calc(env(safe-area-inset-bottom,0px) + 8px);gap:5px;padding:6px}#ptt{min-width:128px;height:46px;font-size:13px}#voiceStatus{max-width:68px;font-size:10px}}
+
+#homeTools{display:flex;gap:7px;flex-wrap:wrap;justify-content:center}#homeTools button{font-size:12px;padding:8px 10px}
+#friendsBox,#statsBox{width:min(360px,92vw);background:#ffffff10;border:1px solid #ffffff24;border-radius:16px;padding:12px;text-align:left}
+#friendsList{max-height:120px;overflow:auto;font-size:13px}.friend{display:flex;justify-content:space-between;padding:5px;border-bottom:1px solid #fff2}
+#roomOpts{display:grid;grid-template-columns:1fr 1fr;gap:7px}#roomOpts input,#roomOpts select{min-width:0;font-size:13px;padding:9px}
+#cfgbox{display:flex;flex-wrap:wrap;justify-content:center;gap:7px}
 </style></head><body>
 <canvas id="cv"></canvas>
-<div id="hud"><div id="info"></div><canvas id="mm" width="320" height="200"></canvas><button id="mu">🔊</button><button id="eb">😀</button><div id="emo" hidden></div><div id="btns"></div></div><div id="toast"></div><div id="fx"></div><div id="role"></div>
+<div id="hud"><div id="info"></div><canvas id="mm" width="320" height="200"></canvas><button id="mu">🔊</button><button id="eb">😀</button><div id="emo" hidden></div><div id="btns"></div></div><div id="voiceDock"><button id="ptt" type="button" aria-label="Bas konuş">🎙️ Bas-Konuş</button><button id="voiceOut" type="button" aria-label="Ses çıkışını kapat">🔊</button><span id="voiceStatus">Mikrofon hazır değil</span></div><div id="voiceAudio"></div><div id="toast"></div><div id="fx"></div><div id="role"></div>
 <audio id="sndRole" src="/audio/role-reveal.mp3" preload="auto"></audio><audio id="sndSabotage" src="/audio/sabotage-alarm.mp3" preload="auto"></audio><audio id="sndKill" src="/audio/kill.mp3" preload="auto"></audio>
 <div class="s on" id="home"><div class="logo">🛰️</div><h1>Kör Yörünge</h1><div class="sub">İstasyonda bir sabotajcı var. Onu bul… ya da ol.</div>
-<div class="card"><input id="nm" maxlength="12" placeholder="Adın" autocomplete="off"><div id="pvw"><canvas id="pv" width="110" height="120"></canvas><div><button id="hb" class="sec"></button><button id="vb" class="sec"></button></div></div><button id="go" class="pri">🚀 Oda kur</button><div class="or">— veya —</div><input id="rc" maxlength="6" placeholder="Oda kodu" autocapitalize="characters" autocomplete="off"><button id="jn" class="sec">🔗 Odaya katıl</button><div id="err"></div></div>
+<div class="card"><input id="nm" maxlength="12" placeholder="Adın" autocomplete="off"><div id="pvw"><canvas id="pv" width="110" height="120"></canvas><div><button id="hb" class="sec"></button><button id="vb" class="sec"></button></div></div><button id="go" class="pri">🚀 Oda kur</button><div class="or">— veya —</div><input id="rc" maxlength="6" placeholder="Oda kodu" autocapitalize="characters" autocomplete="off"><button id="jn" class="sec">🔗 Odaya katıl</button>
+<div id="roomOpts"><select id="privacy"><option value="public">🌐 Açık oda</option><option value="private">🔒 Gizli oda</option></select><input id="newPass" maxlength="32" placeholder="Oda şifresi (isteğe bağlı)"><input id="joinPass" maxlength="32" placeholder="Katılma şifresi"><select id="maxPlayers"><option value="10">10 oyuncu</option><option value="8">8 oyuncu</option><option value="6">6 oyuncu</option><option value="4">4 oyuncu</option></select></div>
+<div id="homeTools"><button class="sec" id="friendsToggle">👥 Arkadaşlar</button><button class="sec" id="statsToggle">📊 İstatistikler</button></div>
+<div id="friendsBox" hidden><b>Arkadaş listen (bu cihazda)</b><div style="display:flex;gap:5px;margin:8px 0"><input id="friendName" placeholder="Arkadaş adı"><button id="addFriend">Ekle</button></div><div id="friendsList"></div><small class="st">Arkadaş listesi cihazında saklanır. Davet bağlantısını paylaşarak arkadaşlarını odaya çağırabilirsin.</small></div>
+<div id="statsBox" hidden></div><div id="err"></div></div>
 <details class="how"><summary>Nasıl oynanır?</summary><p>👩‍🚀 Mürettebat: haritadaki sarı görevleri tamamla, sabotajcıyı oy ile ele.</p><p>🔪 Sabotajcı: etkisizleştir, havalandırmadan kaç, ışıkları kes.</p><p>🚨 Masadan toplantı çağır, enkaz bulunca rapor et. Sağ üstteki mini haritaya dokunarak büyüt.</p></details><div class="ver">3–10 oyuncu • Çevrimiçi • Reaktör, emote, skor tablosu • Bağlantı koparsa 40 sn içinde geri dönebilirsin</div></div>
 <div class="s" id="lobby"><h2 id="code"></h2><div class="sub">Kodu kopyalamak için dokun</div><div class="card"><div id="list"></div></div><div id="cfgbox" class="card"></div><div class="sub" id="wt">Kurucunun oyunu başlatması bekleniyor…</div><button id="share" class="sec">📤 Linki paylaş</button><button id="start" class="pri">Oyunu başlat</button></div>
 <div class="s" id="meet"><h2 id="mt"></h2><div class="tbar"><i id="mbi"></i></div><div id="votes"></div><div id="chat"></div><input id="ci" maxlength="80" placeholder="Mesaj yaz"><button id="cs">Gönder</button></div>
@@ -90,8 +107,8 @@ const ROOMS=[['Yemekhane',750,60,500,340],['Silah',1450,120,300,240],['Revir',35
 const HALLS=[[620,195,140,90],[1240,195,220,90],[440,350,90,290],[330,550,200,90],[150,790,90,300],[150,990,310,90],[955,390,90,500],[1040,640,150,90],[1600,350,90,300],[1600,560,110,90],[1710,790,80,120],[1470,620,150,90],[760,1000,100,90],[1180,1020,330,90]];
 const AREA=ROOMS.map(r=>r.slice(1)).concat(HALLS);
 // [x, y, görev türü]
-const SPOTS=[[800,100,0],[1700,160,1],[390,160,2],[100,540,1],[100,760,4],[730,940,2],[890,1180,1],[1440,620,4],[1760,1120,2],[1920,760,1]];
-const TN=['Yemekhane: Sensörü ayarla','Silah: Veri indir','Revir: Kabloları bağla','Motor: Veri indir','Motor: Şifre gir','Elektrik: Kabloları bağla','Depo: Veri indir','Yönetim: Şifre gir','Kalkan: Kabloları bağla','Köprü: Veri indir'];
+const SPOTS=[[800,100,0],[1700,160,1],[390,160,2],[100,540,1],[100,760,4],[730,940,2],[890,1180,1],[1440,620,4],[1760,1120,2],[1920,760,1],[900,180,0],[1580,180,3],[500,1080,2],[1800,600,4],[1120,900,3]];
+const TN=['Yemekhane: Sensörü ayarla','Silah: Veri indir','Revir: Kabloları bağla','Motor: Veri indir','Motor: Şifre gir','Elektrik: Kabloları bağla','Depo: Veri indir','Yönetim: Şifre gir','Kalkan: Kabloları bağla','Köprü: Veri indir','Yemekhane: Sensörü kalibre et','Silah: Güvenlik kaydını yükle','Elektrik: Güç hattını bağla','Köprü: Erişim kodunu doğrula','Depo: Veri aktarımını tamamla'];
 const VENTS=[P(400,320),P(500,940),P(1500,320),P(1910,550),P(1220,620)],LINK=[1,0,3,4,2];
 const TABLE=P(1000,230),PANEL=P(500,1140);
 const inA=(x,y)=>AREA.some(r=>x>=r[0]&&y>=r[1]&&x<=r[0]+r[2]&&y<=r[1]+r[3]);
@@ -109,38 +126,151 @@ try{$('nm').value=localStorage.getItem('nm')||''}catch(e){}
 let joiningName='',look={h:0,v:0};try{const l=JSON.parse(localStorage.getItem('look'));if(l)look=l}catch(e){}
 const lk=()=>{$('hb').textContent='🎩 '+HN[look.h];$('vb').textContent='👓 Vizör '+(look.v+1);try{localStorage.setItem('look',JSON.stringify(look))}catch(e){}};
 $('hb').onclick=()=>{look.h=(look.h+1)%6;lk()};$('vb').onclick=()=>{look.v=(look.v+1)%5;lk()};
+
+function readFriends(){try{return JSON.parse(localStorage.getItem('ky_friends')||'[]')}catch(e){return[]}}
+function drawFriends(){const a=readFriends();$('friendsList').innerHTML=a.length?a.map((n,i)=>`<div class="friend">${esc(n)}<button data-f="${i}" class="kk">×</button></div>`).join(''):'Henüz arkadaş eklemedin.'}
+$('friendsToggle').onclick=()=>{$('friendsBox').hidden=!$('friendsBox').hidden;drawFriends()};
+$('addFriend').onclick=()=>{const n=$('friendName').value.trim().slice(0,24);if(!n)return;const a=readFriends();if(!a.some(x=>x.toLowerCase()===n.toLowerCase()))a.push(n);localStorage.setItem('ky_friends',JSON.stringify(a));$('friendName').value='';drawFriends()};
+$('friendsList').onclick=e=>{const b=e.target.closest('[data-f]');if(!b)return;const a=readFriends();a.splice(+b.dataset.f,1);localStorage.setItem('ky_friends',JSON.stringify(a));drawFriends()};
+function readStats(){try{return JSON.parse(localStorage.getItem('ky_stats')||'{"games":0,"wins":0,"kills":0,"tasks":0,"crew":0,"impostor":0}')}catch(e){return {games:0,wins:0,kills:0,tasks:0,crew:0,impostor:0}}}
+function drawStats(){const a=readStats();$('statsBox').innerHTML=`<b>📊 Kariyer istatistikleri</b><div class="pr">Oyun: ${a.games}<br>Galibiyet: ${a.wins}<br>Galibiyet oranı: ${a.games?Math.round(a.wins/a.games*100):0}%<br>Etkisizleştirme: ${a.kills}<br>Tamamlanan görev: ${a.tasks}<br>Mürettebat turu: ${a.crew}<br>Sabotajcı turu: ${a.impostor}</div>`}
+$('statsToggle').onclick=()=>{$('statsBox').hidden=!$('statsBox').hidden;drawStats()};
+let countedRound=0;
+
 const connect=()=>{
  const name=$('nm').value.trim();if(!name)return fail('Önce adını yaz.');
  try{localStorage.setItem('nm',name)}catch(e){}
  joiningName=name;$('go').disabled=$('jn').disabled=true;$('err').textContent='Sunucuya bağlanılıyor...';
  if(socket){socket.removeAllListeners();socket.disconnect();socket=null;}
- socket=io({transports:['websocket','polling'],reconnection:true,reconnectionAttempts:8,timeout:20000});
- socket.on('connect',()=>{socket.emit('joinRoom',{room:room||null,name:joiningName,key:dev,look});});
+ socket=io({transports:['websocket','polling'],reconnection:true,reconnectionAttempts:Infinity,reconnectionDelay:1000,reconnectionDelayMax:10000,randomizationFactor:0.5,timeout:30000});
+ socket.on('connect',()=>{socket.emit('joinRoom',{room:room||null,name:joiningName,key:dev,look,password:$('joinPass').value,roomOptions:!room?{privacy:$('privacy').value,password:$('newPass').value,maxPlayers:+$('maxPlayers').value}:undefined});});
  socket.on('joined',data=>{
   myId=data.id;code=data.code;room=code;host=!!data.isHost;$('go').disabled=$('jn').disabled=false;$('err').textContent='';
   $('rc').value=code;try{history.replaceState(null,'','#'+code)}catch(e){}
   $('code').textContent='Oda '+code;
+  socket.emit('voice:join');
  });
  socket.on('gameState',state=>onView(state));
  socket.on('gameEvent',kind=>onEv(kind));
+ socket.on('voice:peers',ids=>{(ids||[]).forEach(id=>{if(String(myId)<String(id))createVoicePeer(id,true);else createVoicePeer(id,false);});});
+ socket.on('voice:peer-joined',id=>{if(String(myId)<String(id))createVoicePeer(id,true);else createVoicePeer(id,false);});
+ socket.on('voice:signal',packet=>handleVoiceSignal(packet));
+ socket.on('voice:peer-left',id=>closeVoicePeer(id));
  socket.on('roomError',message=>fail(message));
  socket.on('kicked',()=>kicked());
  socket.on('removed',()=>kicked('Kurucu seni odadan çıkardı.'));
  socket.on('hostChanged',()=>{host=true;toast('Yeni oda kurucusu sensin!')});
  socket.on('connect_error',()=>fail('Sunucuya bağlanılamadı. Biraz sonra tekrar dene.'));
- socket.on('disconnect',reason=>{if(V.phase!=='none'&&reason!=='io client disconnect')toast('Bağlantı kesildi, yeniden bağlanılıyor...');});
+ socket.on('disconnect',reason=>{stopTalking();closeAllVoicePeers();if(V.phase!=='none'&&reason!=='io client disconnect')toast('Bağlantı kesildi, yeniden bağlanılıyor...');});
+ socket.io.on('reconnect',()=>{if(V.phase!=='none')toast('Sunucu bağlantısı yeniden kuruldu');});
+ socket.io.on('reconnect_error',()=>{if(V.phase!=='none')voiceStatus('Bağlantı yeniden deneniyor…');});
 };
 $('go').onclick=()=>{room='';connect()};
 $('jn').onclick=()=>{room=$('rc').value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);if(room.length<4)return fail('Geçerli bir oda kodu yaz.');connect()};
 $('code').onclick=async()=>{try{await navigator.clipboard.writeText(code);toast('Kod kopyalandı')}catch(e){}};
 $('start').onclick=()=>socket?.emit('startGame');
 $('list').onclick=e=>{const b=e.target.closest('.kk');if(b)socket?.emit('kick',b.dataset.k)};
-$('cfgbox').onclick=e=>{const b=e.target.closest('button');if(!b||!host)return;const c=Object.assign({imp:0,cd:25,meet:60,spd:1},V.cfg),o={imp:[0,1,2],cd:[15,25,40],meet:[30,60,90],spd:[0.8,1,1.25]}[b.dataset.c],k=b.dataset.c;c[k]=o[(o.indexOf(c[k])+1)%o.length];socket.emit('settings',c)};
+$('cfgbox').onclick=e=>{const b=e.target.closest('button');if(!b||!host)return;const c=Object.assign({imp:0,cd:25,meet:60,spd:1,maxPlayers:10,taskCount:4,privacy:'public'},V.cfg),o={imp:[0,1,2],cd:[15,25,40],meet:[30,60,90],spd:[0.8,1,1.25],maxPlayers:[4,6,8,10],taskCount:[4,5,6],privacy:['public','private']}[b.dataset.c],k=b.dataset.c;c[k]=o[(o.indexOf(c[k])+1)%o.length];socket.emit('settings',c)};
 $('back').onclick=()=>{if(!host||V.phase!=='end')return;socket?.emit('resetGame');};
 $('share').onclick=async()=>{const url=location.href.split('#')[0]+'#'+code;try{navigator.share?await navigator.share({url}):(await navigator.clipboard.writeText(url),toast('Link kopyalandı'))}catch(e){prompt('Linki kopyala',url)}};
 
+/* ---- WebRTC bas-konuş ses sistemi ---- */
+const voicePeers=new Map();
+let micStream=null,pttHeld=false,voiceMuted=false,voiceReady=false;
+const rtcConfig={iceServers:[{urls:'stun:stun.l.google.com:19302'}]};
+function voiceStatus(text){$('voiceStatus').textContent=text;}
+function voiceSignal(to,data){if(socket?.connected)socket.emit('voice:signal',{to,data});}
+function createVoicePeer(peerId,initiator){
+ if(!peerId||peerId===myId)return null;
+ let entry=voicePeers.get(peerId);if(entry)return entry;
+ const pc=new RTCPeerConnection(rtcConfig);
+ entry={pc,polite:String(myId)>String(peerId),canInitiate:!!initiator,makingOffer:false,ignoreOffer:false,remoteAudio:null,pendingCandidates:[],currentGain:0,targetGain:0};
+ voicePeers.set(peerId,entry);
+ try{entry.transceiver=pc.addTransceiver('audio',{direction:micStream?'sendrecv':'recvonly'});if(micStream)entry.transceiver.sender.replaceTrack(micStream.getAudioTracks()[0]);}catch(e){console.warn('Voice transceiver:',e)}
+ pc.onicecandidate=e=>{if(e.candidate)voiceSignal(peerId,{type:'ice',candidate:e.candidate});};
+ pc.ontrack=e=>{
+  let audio=entry.remoteAudio;
+  if(!audio){audio=document.createElement('audio');audio.autoplay=true;audio.playsInline=true;audio.dataset.peer=peerId;$('voiceAudio').appendChild(audio);entry.remoteAudio=audio;}
+  audio.srcObject=e.streams[0]||new MediaStream([e.track]);audio.muted=voiceMuted;audio.volume=voiceMuted?0:0;
+  const play=()=>audio.play().catch(()=>voiceStatus('Sesi duymak için ekrana dokun'));
+  play();
+ };
+ pc.onnegotiationneeded=async()=>{
+  if(!entry.canInitiate)return;
+  try{entry.makingOffer=true;await pc.setLocalDescription();voiceSignal(peerId,{type:pc.localDescription.type,sdp:pc.localDescription.sdp});}
+  catch(e){console.warn('Voice negotiation:',e)}finally{entry.makingOffer=false;}
+ };
+ pc.onconnectionstatechange=()=>{
+  if(pc.connectionState==='failed'){voiceStatus('Ses bağlantısı yenileniyor');try{pc.restartIce()}catch(e){}}
+  if(pc.connectionState==='connected')voiceStatus(micStream?'Bas-Konuş hazır':'Dinliyorsun · konuşmak için bas');
+  if(pc.connectionState==='closed')closeVoicePeer(peerId);
+ };
+ return entry;
+}
+async function handleVoiceSignal(packet){
+ if(!packet||!packet.from||!packet.data)return;
+ const peerId=String(packet.from),data=packet.data;
+ let entry=voicePeers.get(peerId)||createVoicePeer(peerId,false);if(!entry)return;
+ const pc=entry.pc;
+ try{
+  if(data.type==='ice'){
+   if(data.candidate){if(!pc.remoteDescription){entry.pendingCandidates.push(data.candidate);return;}try{await pc.addIceCandidate(data.candidate)}catch(e){if(!entry.ignoreOffer)throw e;}}
+   return;
+  }
+  if(data.type!=='offer'&&data.type!=='answer')return;
+  const offerCollision=data.type==='offer'&&(entry.makingOffer||pc.signalingState!=='stable');
+  entry.ignoreOffer=!entry.polite&&offerCollision;if(entry.ignoreOffer)return;
+  if(offerCollision)await pc.setLocalDescription({type:'rollback'});
+  await pc.setRemoteDescription({type:data.type,sdp:data.sdp});
+  for(const candidate of entry.pendingCandidates.splice(0)){try{await pc.addIceCandidate(candidate)}catch(e){if(!entry.ignoreOffer)throw e;}}
+  if(data.type==='offer'){await pc.setLocalDescription();voiceSignal(peerId,{type:pc.localDescription.type,sdp:pc.localDescription.sdp});}
+ }catch(e){console.warn('Voice signal error:',e);}
+}
+function closeVoicePeer(peerId){const entry=voicePeers.get(peerId);if(!entry)return;voicePeers.delete(peerId);try{entry.pc.ontrack=null;entry.pc.close()}catch(e){}if(entry.remoteAudio){entry.remoteAudio.pause();entry.remoteAudio.srcObject=null;entry.remoteAudio.remove()}}
+function closeAllVoicePeers(){for(const id of [...voicePeers.keys()])closeVoicePeer(id);}
+function applyProximityAudio(state){
+ const levels=state?.voiceLevels||{};
+ for(const [id,entry] of voicePeers){
+  if(!entry.remoteAudio)continue;
+  const gain=voiceMuted?0:Math.max(0,Math.min(1,Number(levels[id]??(state?.phase==='meet'?1:0))));
+  entry.targetGain=gain;
+  entry.currentGain+=(entry.targetGain-entry.currentGain)*0.42;
+  entry.remoteAudio.volume=Math.max(0,Math.min(1,entry.currentGain));
+  entry.remoteAudio.muted=voiceMuted||entry.currentGain<0.01;
+ }
+}
+async function startMic(){
+ if(micStream)return true;
+ if(!navigator.mediaDevices?.getUserMedia){voiceStatus('Bu tarayıcı mikrofonu desteklemiyor');toast('Mikrofon için HTTPS destekli güncel tarayıcı gerekli');return false;}
+ try{
+  micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
+  const track=micStream.getAudioTracks()[0];track.enabled=false;
+  for(const [id,entry] of voicePeers){
+   try{entry.canInitiate=true;if(entry.transceiver){entry.transceiver.direction='sendrecv';await entry.transceiver.sender.replaceTrack(track);}else entry.transceiver=entry.pc.addTransceiver(track,{direction:'sendrecv'});}catch(e){console.warn('Mic attach:',e)}
+  }
+  voiceReady=true;for(const entry of voicePeers.values())if(entry.remoteAudio)entry.remoteAudio.play().catch(()=>{});voiceStatus('Mikrofon hazır · basılı tut');return true;
+ }catch(e){console.warn('Microphone permission:',e);voiceStatus(e.name==='NotAllowedError'?'Mikrofon izni reddedildi':'Mikrofon açılamadı');toast('Mikrofon izni vermen gerekiyor');return false;}
+}
+function stopTalking(){pttHeld=false;if(micStream)micStream.getAudioTracks().forEach(t=>t.enabled=false);$('ptt').classList.remove('talking');$('ptt').textContent='🎙️ Bas-Konuş';}
+async function beginTalking(){
+ if(pttHeld)return;pttHeld=true;$('ptt').classList.add('talking');$('ptt').textContent='🔴 Konuşuyorsun';
+ const ok=await startMic();if(!ok){stopTalking();return;}
+ if(!pttHeld)return;
+ micStream.getAudioTracks().forEach(t=>t.enabled=true);voiceStatus('Sesin odadakilere aktarılıyor');
+}
+function stopMic(){if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null;}voiceReady=false;}
+const ptt=$('ptt');
+ptt.addEventListener('pointerdown',e=>{e.preventDefault();try{ptt.setPointerCapture(e.pointerId)}catch(_){}beginTalking()});
+['pointerup','pointercancel','lostpointercapture'].forEach(ev=>ptt.addEventListener(ev,stopTalking));
+ptt.addEventListener('contextmenu',e=>e.preventDefault());
+$('voiceOut').onclick=()=>{voiceMuted=!voiceMuted;applyProximityAudio(V);$('voiceOut').textContent=voiceMuted?'🔇':'🔊';$('voiceOut').setAttribute('aria-label',voiceMuted?'Ses çıkışını aç':'Ses çıkışını kapat');};
+addEventListener('keydown',e=>{if(e.code==='KeyV'&&!e.repeat&&!['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)){e.preventDefault();beginTalking()}});
+addEventListener('keyup',e=>{if(e.code==='KeyV')stopTalking()});
+addEventListener('blur',stopTalking);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopTalking()});
+
 /* ---- Arayüz ---- */
-function kicked(msg){V={phase:'none',players:{}};socket?.disconnect();screen('home');$('hud').className='';fail(msg||'Bu cihazdaki oturum başka bir bağlantıyla değiştirildi.')}
+function kicked(msg){stopTalking();closeAllVoicePeers();stopMic();V={phase:'none',players:{}};socket?.disconnect();$('voiceDock').classList.remove('on');screen('home');$('hud').className='';fail(msg||'Bu cihazdaki oturum başka bir bağlantıyla değiştirildi.')}
 let me=P(1000,230),tp=-1,task=null,shake=0,puff=0,ac,html={},sent=0;
 const set=(id,h)=>{if(html[id]!==h)$(id).innerHTML=html[id]=h};
 function toast(t){const e=$('toast');e.textContent=t;e.className='';void e.offsetWidth;e.className='on'}
@@ -151,23 +281,26 @@ function onEv(k){fx({dead:'#ff2d55',kill:'#ff2d55',dark:'#000',vent:'#9aa',alarm
  if(k==='kill'){shake=.5;playSound('kill');beep(180);burst(me.x,me.y,'#ef476f',20,160);vib(80)}
  if(k==='vent'){puff=1;beep(500,.1);burst(me.x,me.y,'#cfd8e8',18,120)}
  if(k==='dark'){toast('Işıklar kesildi!');beep(140,.5);vib(150)}
- if(k==='alarm'){toast('☢ Reaktör kritik!');playSound('sabotage');beep(200,.6);vib([150,60,150])}}
+ if(k==='comms')toast('📡 İletişim kesildi! Elektrik panelinde onar.');if(k==='doors')toast('🚪 Kapılar kilitlendi! Panelde aç.');if(k==='alarm'){toast('☢ Reaktör kritik!');playSound('sabotage');beep(200,.6);vib([150,60,150])}}
 function screen(id){document.querySelectorAll('.s').forEach(e=>e.classList.toggle('on',e.id===id))}
 function onView(s){
  const old=V;V=s;V.cfg=s.cfg;host=!!s.host;const m=s.players[s.me.id];
+ applyProximityAudio(s);
  if(s.phase==='play'&&old.phase==='play'&&old.bodies&&s.bodies.length>old.bodies.length){const b=s.bodies[s.bodies.length-1];burst(b.x,b.y,COL[b.c],24,160)}
  if(s.me.tp!==tp||dist(me,s.me)>180){tp=s.me.tp;me=P(s.me.x,s.me.y)}
  if(s.phase!==old.phase){task=null;screen(s.phase==='play'?'':s.phase);if(s.phase==='meet')beep(700,.4);
   if(s.phase==='play'&&s.round!==old.round)reveal(s)}
  $('hud').className=s.phase==='play'&&!task?'on':'';
+ $('voiceDock').classList.toggle('on',s.phase==='play'||s.phase==='meet');
+ if(s.phase!=='play'&&s.phase!=='meet')stopTalking();
  const list=Object.entries(s.players);
  if(s.phase==='lobby'){$('code').textContent='Oda '+code;set('list',list.map(([k,p])=>`<div class="pl"><i style="background:${COL[p.c]};color:${COL[p.c]}"></i><span>${esc(p.name)}${k===s.me.id?' (sen)':''}${p.off?' 📴':''} <small class="st">🏆${p.st.w}/${p.st.g} ⚡${p.st.k} ✔${p.st.t}</small></span>${p.host?'<em>👑 Kurucu</em>':''}${host&&k!==s.me.id?`<button class="kk" data-k="${esc(k)}">✕</button>`:''}</div>`).join(''));
-  const cf=s.cfg||{imp:0,cd:25,meet:60,spd:1};set('cfgbox',`<button class="sec" data-c="imp" ${host?'':'disabled'}>🔪 Sabotajcı: ${cf.imp||'Otomatik'}</button><button class="sec" data-c="cd" ${host?'':'disabled'}>⏱ Bekleme: ${cf.cd} sn</button><button class="sec" data-c="meet" ${host?'':'disabled'}>🗳 Toplantı: ${cf.meet} sn</button><button class="sec" data-c="spd" ${host?'':'disabled'}>🏃 Hız: ×${cf.spd}</button>`);$('start').hidden=!host;$('wt').hidden=host;$('start').disabled=list.length<3;$('start').textContent=list.length<3?`3 oyuncu gerek (${list.length}/3)`:'Oyunu başlat'}
+  const cf=s.cfg||{imp:0,cd:25,meet:60,spd:1};set('cfgbox',`<button class="sec" data-c="imp" ${host?'':'disabled'}>🔪 Sabotajcı: ${cf.imp||'Otomatik'}</button><button class="sec" data-c="cd" ${host?'':'disabled'}>⏱ Bekleme: ${cf.cd} sn</button><button class="sec" data-c="meet" ${host?'':'disabled'}>🗳 Toplantı: ${cf.meet} sn</button><button class="sec" data-c="spd" ${host?'':'disabled'}>🏃 Hız: ×${cf.spd}</button><button class="sec" data-c="maxPlayers" ${host?'':'disabled'}>👥 Kapasite: ${cf.maxPlayers||10}</button><button class="sec" data-c="taskCount" ${host?'':'disabled'}>📋 Görev: ${cf.taskCount||4}</button><button class="sec" data-c="privacy" ${host?'':'disabled'}>🔐 ${cf.privacy==='private'?'Gizli':'Açık'} oda</button>`);$('start').hidden=!host;$('wt').hidden=host;$('start').disabled=list.length<3;$('start').textContent=list.length<3?`3 oyuncu gerek (${list.length}/3)`:'Oyunu başlat'}
  if(s.phase==='meet'){$('mt').textContent=`${s.text} (${s.left} sn)`;$('mbi').style.width=Math.min(100,s.left/((s.cfg&&s.cfg.meet)||60)*100)+'%';const off=!m.alive||s.me.voted?'disabled':'';
   set('votes',list.map(([k,p])=>`<button class="v" data-v="${esc(k)}" ${p.alive?off:'disabled'}><span><b style="color:${COL[p.c]}">●</b> ${esc(p.name)}${p.alive?'':' ☠'}</span><span>${p.voted?'✔':''}</span></button>`).join('')+`<button data-v="skip" ${off}>Pas geç</button>`);
   set('chat',(s.chat||[]).map(c=>`<div><b style="color:${COL[c.c]}">${esc(c.n)}:</b> ${esc(c.m)}</div>`).join(''));$('cs').disabled=!m.alive}
  if(s.phase==='res')set('rt',esc(s.text)+(s.tally&&s.tally.length?'<div class="tally">'+s.tally.map(t=>esc(t[0])+': '+t[1]).join(' • ')+'</div>':''));
- if(s.phase==='end'){const won=m.imp===(s.win==='i');s.won=won;$('et').textContent=won?'Zafer':'Yenilgi';$('et').className=won?'win':'lose';$('es').innerHTML=(s.win==='i'?'Sabotajcılar kazandı':'Mürettebat kazandı')+'<div class="pr">'+list.map(([k,p])=>`<div style="color:${COL[p.c]}">● ${esc(p.name)} <small>${p.imp?'Sabotajcı':'Mürettebat'} · 🏆${p.st.w}/${p.st.g} ⚡${p.st.k} ✔${p.st.t}</small></div>`).join('')+'</div>';$('back').hidden=!host;$('back').textContent='Yeni tur için lobiye dön'}
+ if(s.phase==='end'){const won=m.imp===(s.win==='i');if(s.round!==countedRound){countedRound=s.round;const a=readStats();a.games++;if(won)a.wins++;a.kills+=m.st?.k||0;a.tasks+=m.st?.t||0;if(m.imp)a.impostor++;else a.crew++;localStorage.setItem('ky_stats',JSON.stringify(a));}s.won=won;$('et').textContent=won?'Zafer':'Yenilgi';$('et').className=won?'win':'lose';$('es').innerHTML=(s.win==='i'?'Sabotajcılar kazandı':'Mürettebat kazandı')+'<div class="pr">'+list.map(([k,p])=>`<div style="color:${COL[p.c]}">● ${esc(p.name)} <small>${p.imp?'Sabotajcı':'Mürettebat'} · 🏆${p.st.w}/${p.st.g} ⚡${p.st.k} ✔${p.st.t}</small></div>`).join('')+'</div>';$('back').hidden=!host;$('back').textContent='Yeni tur için lobiye dön'}
  if(s.phase==='play')hud(m);
 }
 $('votes').onclick=e=>{const b=e.target.closest('button');if(b)send({t:'vote',v:b.dataset.v})};
@@ -175,18 +308,19 @@ $('cs').onclick=()=>{const t=$('ci').value.trim();if(t){send({t:'chat',m:t});$('
 const nearTask=()=>V.me.tasks.find(i=>!V.me.done.includes(i)&&dist(me,P(SPOTS[i][0],SPOTS[i][1]))<70);
 const EMO=['👋','❓','🚨','👀','👍','😂'],RP=[P(150,650),P(1830,650)];
 $('emo').innerHTML=EMO.map((e,i)=>`<button data-e="${i}">${e}</button>`).join('');$('eb').onclick=()=>$('emo').hidden=!$('emo').hidden;$('emo').onclick=e=>{const k=e.target.dataset.e;if(k!=null){send({t:'emo',k:+k});$('emo').hidden=true}};
-const B={use:'✋ Kullan',report:'📢 Rapor et',em:'🚨 Toplantı',kill:'⚡ Etkisizleştir',vent:'🕳️ Havalandırma',sab:'💡 Işıkları kes',sab2:'☢️ Reaktör',rfix:'🔧 Reaktörü tut'};
+const B={use:'✋ Kullan',report:'📢 Rapor et',em:'🚨 Toplantı',kill:'⚡ Etkisizleştir',vent:'🕳️ Havalandırma',sab:'💡 Işıkları kes',sab2:'☢️ Reaktör',comms:'📡 İletişimi kes',doors:'🚪 Kapıları kilitle',rfix:'🔧 Reaktörü tut'};
 $('btns').innerHTML=Object.entries(B).map(([k,v])=>`<button data-a="${k}">${v}</button>`).join('');
 function hud(m){
  const s=V.me,al=m.alive;
- const on={use:nearTask()!==undefined||al&&V.lights&&dist(me,PANEL)<80,report:al&&V.bodies.some(b=>dist(me,b)<95),em:al&&s.em&&!V.lights&&!V.rx&&dist(me,TABLE)<95,
-  kill:al&&!s.cd&&Object.entries(V.players).some(([k,p])=>k!==s.id&&p.alive&&!p.imp&&p.x!=null&&dist(me,p)<75),vent:al&&VENTS.some(v=>dist(me,v)<55),sab:al&&!V.lights&&!V.rx&&!s.sab,sab2:al&&!V.lights&&!V.rx&&!s.sab,rfix:al&&V.rx>0&&RP.some(p=>dist(me,p)<85)};
- for(const b of $('btns').children){const k=b.dataset.a;b.disabled=!on[k];b.hidden=(!m.imp&&['kill','vent','sab','sab2'].includes(k))||(k==='rfix'&&!V.rx);if(k==='kill')b.textContent=s.cd?s.cd+' sn':B.kill;if(k==='sab'||k==='sab2')b.textContent=s.sab&&!V.lights&&!V.rx?s.sab+' sn':B[k]}
+ const on={use:nearTask()!==undefined||al&&(V.lights||V.comms||V.doors)&&dist(me,PANEL)<80,report:al&&V.bodies.some(b=>dist(me,b)<95),em:al&&s.em&&!V.lights&&!V.rx&&dist(me,TABLE)<95,
+  kill:al&&!s.cd&&Object.entries(V.players).some(([k,p])=>k!==s.id&&p.alive&&!p.imp&&p.x!=null&&dist(me,p)<75),vent:al&&VENTS.some(v=>dist(me,v)<55),sab:al&&!V.lights&&!V.rx&&!s.sab,sab2:al&&!V.lights&&!V.rx&&!s.sab,rfix:al&&V.rx>0&&RP.some(p=>dist(me,p)<85),comms:al&&!V.comms&&!V.lights&&!V.rx&&!s.sab,doors:al&&!V.doors&&!V.lights&&!V.rx&&!s.sab};
+ for(const b of $('btns').children){const k=b.dataset.a;b.disabled=!on[k];b.hidden=(!m.imp&&['kill','vent','sab','sab2','comms','doors'].includes(k))||(k==='rfix'&&!V.rx);if(k==='kill')b.textContent=s.cd?s.cd+' sn':B.kill;if(k==='sab'||k==='sab2')b.textContent=s.sab&&!V.lights&&!V.rx?s.sab+' sn':B[k]}
  const r=ROOMS.find(r=>me.x>=r[1]&&me.y>=r[2]&&me.x<=r[1]+r[3]&&me.y<=r[2]+r[4]);
  const pct=Math.round(V.prog*100),tl=s.tasks.map(i=>{const d=s.done.includes(i);return `<div class="${d?'dn':''}">${d?'✔':'○'} ${TN[i]}</div>`}).join('');
- set('info',`<div class="bar"><i style="width:${pct}%"></i><b>Görevler %${pct}</b></div><div class="rm">📍 ${r?r[0]:'Koridor'}${al?'':' 👻'}</div><div class="tl">${tl}</div>${V.lights?'<div class="warn">⚠ Elektrik odasında ışıkları onar!</div>':''}${V.rx?`<div class="warn">☢ REAKTÖR ${V.rx} sn! Motor ve Köprü panelini aynı anda tut ${V.rh[0]?'✔':'○'} ${V.rh[1]?'✔':'○'}</div>`:''}`);
+ set('info',`<div class="bar"><i style="width:${pct}%"></i><b>Görevler %${pct}</b></div><div class="rm">📍 ${r?r[0]:'Koridor'}${al?'':' 👻'}</div><div class="tl">${tl}</div>${V.lights?'<div class="warn">⚠ Elektrik odasında ışıkları onar!</div>':''}${V.comms?'<div class="warn">📡 İletişim kesildi · Panelde onar</div>':''}${V.doors?'<div class="warn">🚪 Kapılar kilitli · Panelde aç</div>':''}${V.rx?`<div class="warn">☢ REAKTÖR ${V.rx} sn! Motor ve Köprü panelini aynı anda tut ${V.rh[0]?'✔':'○'} ${V.rh[1]?'✔':'○'}</div>`:''}`);
 }
 $('btns').onclick=e=>{const a=e.target.dataset.a;if(!a)return;if(a==='rfix')return send({t:'rfix',i:RP.findIndex(p=>dist(me,p)<85)});if(a!=='use')return send({t:a});
+ if(V.comms)return send({t:'fixComms'});if(V.doors)return send({t:'fixDoors'});
  const i=nearTask();openTask(i===undefined?3:SPOTS[i][2],i)};
 function openTask(type,i){
  task={};const t=task,box=$('tb');box.innerHTML='';screen('task');$('hud').className='';
@@ -255,6 +389,7 @@ function minimap(t,m){
  g.globalAlpha=.5;g.beginPath();g.arc(me.x,me.y,48+26*pulse,0,6.29);g.stroke();g.restore()}
 function frame(t){
  requestAnimationFrame(frame);const dt=Math.min(.05,(t-last)/1000);last=t;
+ for(const entry of voicePeers.values())if(entry.remoteAudio&&!voiceMuted){entry.currentGain+=(entry.targetGain-entry.currentGain)*Math.min(1,dt*9);entry.remoteAudio.volume=Math.max(0,Math.min(1,entry.currentGain));entry.remoteAudio.muted=entry.currentGain<0.01;}
  const w=cv.width,h=cv.height,m=V.players[V.me?.id];
  const bg=c.createLinearGradient(0,0,0,h);bg.addColorStop(0,'#0b0924');bg.addColorStop(1,'#1a1445');box(0,0,w,h,bg);
  for(let i=0;i<90;i++){c.globalAlpha=.3+.5*Math.abs(Math.sin(t/900+i));box((i*137+t*.008*(1+i%3))%w,(i*89)%h,1+i%2,1+i%2,'#fff')}c.globalAlpha=1;
