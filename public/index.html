@@ -165,6 +165,12 @@ button:hover:not(:disabled){filter:brightness(1.14)}button:active:not(:disabled)
 .shead{display:flex;align-items:center;justify-content:space-between}.shead h3{font-size:18px}
 .friend{display:flex;justify-content:space-between;align-items:center;padding:8px 4px;border-bottom:1px solid var(--line)}
 #friendsList{max-height:220px;overflow:auto}
+#friendRequests{max-height:160px;overflow:auto;margin-top:10px}
+#cctvPanel{position:absolute;z-index:20;right:10px;top:10px;width:min(330px,72vw);display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;background:#071326ed;border:1px solid #62d9ff88;border-radius:12px;box-shadow:0 8px 28px #0009}
+#cctvPanel[hidden]{display:none}
+.cctvTile{min-height:70px;padding:7px;border:1px solid #55718a;border-radius:8px;background:repeating-linear-gradient(0deg,#142b3b,#142b3b 3px,#183447 4px,#183447 6px);font-size:11px;color:#d9f7ff}
+.cctvTile b{display:block;color:#7df9ff;margin-bottom:4px}.cctvTile small{display:block;color:#c8d7e6}.cctvRadar{height:54px;position:relative;overflow:hidden;border:1px solid #3b7184;background:radial-gradient(ellipse,#183e4b,#081c2b);background-size:8px 8px}.cctvRadar:after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent 0 4px,#b5faff13 5px 6px);pointer-events:none}.cctvDot{position:absolute;width:7px;height:7px;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 7px currentColor}
+
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .tile{background:#ffffff0a;border:1px solid var(--line);border-radius:14px;padding:12px 6px;text-align:center}
 .tile b{display:block;font-size:22px}.tile small{color:var(--mute);font-size:11.5px}
@@ -276,7 +282,7 @@ input[type=range]{padding:0;height:28px;accent-color:var(--brand);background:non
 </defs></svg>
 <canvas id="cv"></canvas>
 <div id="netbar" hidden>Bağlantı koptu · yeniden bağlanılıyor…</div>
-<div id="hud"><div id="info"></div><canvas id="mm" width="320" height="200"></canvas><button id="mu">🔊</button><button id="eb">😀</button><div id="emo" hidden></div><div id="btns"></div></div><div id="voiceDock"><button id="ptt" type="button" aria-label="Bas konuş">🎙️ Bas-Konuş</button><button id="voiceOut" type="button" aria-label="Ses çıkışını kapat">🔊</button><button id="gb" type="button" aria-label="Ayarlar"><svg class="i"><use href="#i-gear"/></svg></button><span id="voiceStatus">Mikrofon hazır değil</span></div><div id="voiceAudio"></div><div id="toast"></div><div id="fx"></div><div id="role"></div>
+<div id="hud"><div id="info"></div><div id="cctvPanel" hidden></div><canvas id="mm" width="320" height="200"></canvas><button id="mu">🔊</button><button id="eb">😀</button><div id="emo" hidden></div><div id="btns"></div></div><div id="voiceDock"><button id="ptt" type="button" aria-label="Bas konuş">🎙️ Bas-Konuş</button><button id="voiceOut" type="button" aria-label="Ses çıkışını kapat">🔊</button><button id="gb" type="button" aria-label="Ayarlar"><svg class="i"><use href="#i-gear"/></svg></button><span id="voiceStatus">Mikrofon hazır değil</span></div><div id="voiceAudio"></div><div id="toast"></div><div id="fx"></div><div id="role"></div>
 <audio id="sndRole" src="/audio/role-reveal.mp3" preload="auto"></audio><audio id="sndSabotage" src="/audio/sabotage-alarm.mp3" preload="auto"></audio><audio id="sndKill" src="/audio/kill.mp3" preload="auto"></audio>
 
 <!-- ================= ANA EKRAN ================= -->
@@ -298,7 +304,7 @@ input[type=range]{padding:0;height:28px;accent-color:var(--brand);background:non
    <button class="tool" data-open="m-set"><svg class="i"><use href="#i-sliders"/></svg>Ayarlar</button>
    <button class="tool" data-open="m-how"><svg class="i"><use href="#i-help"/></svg>Nasıl oynanır</button>
   </div>
-  <div class="foot">4–10 oyuncu · Çevrimiçi · Yakınlık sesi · v2.3</div>
+  <div class="foot">4–10 oyuncu · Çevrimiçi · Yakınlık sesi · v2.4.1</div>
  </section>
 
  <!-- Oda kur -->
@@ -403,9 +409,9 @@ input[type=range]{padding:0;height:28px;accent-color:var(--brand);background:non
 <div class="modal" id="m-wardrobe"><div class="sheet"><div class="shead"><h3>Karakter dolabı</h3><button class="ib sm" data-close>✕</button></div><p class="help">15 farklı uzay kıyafeti. Görünümün hesabına kaydedilir; giriş yapmadan bu cihazda tutulur.</p><div class="tiles" id="wardrobeGrid"></div><div class="btnrow"><button class="sec" id="wardrobeSave">Görünümü kaydet</button><button class="pri" data-close>Kullan</button></div></div></div>
 <div class="modal" id="m-friends"><div class="sheet"><div class="shead"><h3>Arkadaşlar</h3><button class="ib sm" data-close aria-label="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
  <div class="crow"><input id="friendName" maxlength="24" placeholder="Arkadaş adı" autocomplete="off"><button class="sec" id="addFriend">Ekle</button></div>
- <div id="friendsList"></div>
+ <div id="friendsList"></div><div class="help" id="friendRequests"></div>
  <button class="pri" id="inviteFriends"><svg class="i"><use href="#i-copy"/></svg>Davet bağlantısını kopyala</button>
- <small class="help" id="friendsHint">Liste yalnızca bu cihazda saklanır. Bir odadayken davet bağlantısını kopyalayıp arkadaşlarına gönderebilirsin.</small></div></div>
+ <small class="help" id="friendsHint">Hesapla giriş yaparak arkadaşlık isteği gönder, gelen istekleri kabul et ve çevrimiçi arkadaşlarını odaya davet et.</small></div></div>
 <div class="modal" id="m-stats"><div class="sheet"><div class="shead"><h3>Kariyer istatistikleri</h3><button class="ib sm" data-close aria-label="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
  <div class="tiles" id="statsGrid"></div><button class="danger sm" id="statsReset">İstatistikleri sıfırla</button><small class="help">İstatistikler bu cihazın tarayıcı depolamasında tutulur.</small></div></div>
 <div class="modal" id="m-set"><div class="sheet"><div class="shead"><h3>Ayarlar</h3><button class="ib sm" data-close aria-label="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
@@ -438,7 +444,7 @@ const walk=(x,y)=>[-11,11].every(a=>[-11,11].every(b=>inA(x+a,y+b)));
 const walkPath=(a,b)=>{const d=dist(a,b),steps=Math.max(1,Math.ceil(d/10));for(let i=1;i<=steps;i++){const t=i/steps;if(!walk(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t))return false;}return true;};
 
 const ic=n=>`<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`;
-let host=false,socket=null,code='',myId='',G,V={phase:'none',players:{}};
+let pendingAccountInviteToken='',host=false,socket=null,code='',myId='',G,V={phase:'none',players:{}};
 let joined=false,activePass='',pendingOpts=null,joiningName='',inviteInfo=null,checkSeq=0,curView='menu',busy=false;
 const send=m=>{if(socket?.connected)socket.emit('gameAction',m)};
 const lsGet=(k,d)=>{try{const v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}};
@@ -476,10 +482,23 @@ function askConfirm(t,m,label,fn){$('cfT').textContent=t;$('cfM').textContent=m;
 /* ---- Arkadaşlar ---- */
 const readFriends=()=>{try{return JSON.parse(lsGet('ky_friends','[]'))}catch(e){return[]}};
 function drawFriends(){const a=readFriends();$('friendsList').innerHTML=a.length?a.map((n,i)=>`<div class="friend"><span>${esc(n)}</span><button data-f="${i}" class="ib sm" aria-label="Sil">${ic('x')}</button></div>`).join(''):'<div class="empty">Henüz arkadaş eklemedin.</div>';$('inviteFriends').hidden=!code;if(accountToken)drawFriendsCloud().catch(()=>{})}
-async function drawFriendsCloud(){const d=await api('/api/account/friends');$('friendsList').innerHTML=d.friends.length?d.friends.map(f=>`<div class="friend"><span>${esc(f.username)} <small>Çevrimiçi durumu henüz mevcut değil</small></span><button data-friend="${esc(f.username)}" class="ib sm">${ic('x')}</button></div>`).join(''):'<div class="empty">Sunucu hesabında henüz arkadaş yok.</div>'}
-$('addFriend').onclick=async()=>{const n=$('friendName').value.trim().slice(0,24);if(!n)return;if(accountToken){try{await api('/api/account/friends','POST',{username:n});$('friendName').value='';await drawFriendsCloud();toast('Arkadaş eklendi');return}catch(e){toast(e.message);return}}const a=readFriends();if(!a.some(x=>x.toLowerCase()===n.toLowerCase()))a.push(n);lsSet('ky_friends',JSON.stringify(a));$('friendName').value='';drawFriends()};
+async function drawFriendsCloud(){
+ const [d,r,iv]=await Promise.all([api('/api/account/friends'),api('/api/account/friends/requests'),api('/api/account/invites')]);
+ $('friendsList').innerHTML=d.friends.length?d.friends.map(f=>`<div class="friend"><span>${esc(f.username)}</span><span><button data-invite="${esc(f.username)}" class="sec sm" ${!code?'disabled':''}>Davet</button> <button data-friend="${esc(f.username)}" class="ib sm">${ic('x')}</button></span></div>`).join(''):'<div class="empty">Henüz arkadaş yok.</div>';
+ $('friendRequests').innerHTML=(iv.invites.length?'<b>Oda davetleri</b>'+iv.invites.map(q=>`<div class="friend"><span>${esc(q.from)} · ${esc(q.code)}</span><button data-room-invite="${esc(q.id)}" class="sec sm">Katıl</button></div>`).join(''):'')+(r.requests.length?'<b>Arkadaşlık istekleri</b>'+r.requests.map(q=>`<div class="friend"><span>${esc(q.from)}</span><span><button data-accept="${esc(q.from)}" class="sec sm">Kabul</button><button data-reject="${esc(q.from)}" class="ib sm">Reddet</button></span></div>`).join(''):'<small>Bekleyen istek yok.</small>');
+}
+$('addFriend').onclick=async()=>{const n=$('friendName').value.trim().slice(0,24);if(!n)return;if(accountToken){try{await api('/api/account/friends/requests','POST',{username:n});$('friendName').value='';await drawFriendsCloud();toast('Arkadaşlık isteği gönderildi');return}catch(e){toast(e.message);return}}const a=readFriends();if(!a.some(x=>x.toLowerCase()===n.toLowerCase()))a.push(n);lsSet('ky_friends',JSON.stringify(a));$('friendName').value='';drawFriends()};
 $('friendName').addEventListener('keydown',e=>{if(e.key==='Enter')$('addFriend').click()});
-$('friendsList').onclick=async e=>{const cloud=e.target.closest('[data-friend]');if(cloud&&accountToken){try{await api('/api/account/friends/'+encodeURIComponent(cloud.dataset.friend),'DELETE');drawFriendsCloud()}catch(err){toast(err.message)}return}const b=e.target.closest('[data-f]');if(!b)return;const a=readFriends();a.splice(+b.dataset.f,1);lsSet('ky_friends',JSON.stringify(a));drawFriends()};
+$('friendsList').onclick=async e=>{
+ const invite=e.target.closest('[data-invite]'),roomInvite=e.target.closest('[data-room-invite]'),accept=e.target.closest('[data-accept]'),reject=e.target.closest('[data-reject]'),cloud=e.target.closest('[data-friend]');
+ try{
+  if(invite){if(!code)return toast('Önce bir odaya katıl');await api('/api/account/invites','POST',{username:invite.dataset.invite,code});toast('Davet gönderildi');return}
+  if(roomInvite){const d=await api('/api/account/invites/'+encodeURIComponent(roomInvite.dataset.roomInvite)+'/accept','POST',{});pendingAccountInviteToken=d.token;openInvite(d.code);return}
+  if(accept||reject){const name=(accept||reject).dataset[accept?'accept':'reject'];await api('/api/account/friends/requests/'+encodeURIComponent(name),'POST',{accept:!!accept});await drawFriendsCloud();return}
+  if(cloud&&accountToken){await api('/api/account/friends/'+encodeURIComponent(cloud.dataset.friend),'DELETE');await drawFriendsCloud();return}
+  const b=e.target.closest('[data-f]');if(!b)return;const a=readFriends();a.splice(+b.dataset.f,1);lsSet('ky_friends',JSON.stringify(a));drawFriends();
+ }catch(err){toast(err.message)}
+};
 $('inviteFriends').onclick=()=>copyText(inviteUrl(),'Davet bağlantısı kopyalandı');
 
 /* ---- İstatistikler ---- */
@@ -571,20 +590,23 @@ function cancelConnect(){if(socket&&!joined){try{socket.removeAllListeners();soc
 function connect(){
  if(socket){socket.removeAllListeners();socket.disconnect();socket=null}
  joined=false;
- socket=io({transports:['websocket','polling'],reconnection:true,reconnectionAttempts:Infinity,reconnectionDelay:1000,reconnectionDelayMax:10000,randomizationFactor:0.5,timeout:30000});
- socket.on('connect',()=>{$('netbar').hidden=true;socket.emit('joinRoom',{room:room||null,name:joiningName,key:dev,look,password:activePass,roomOptions:room?undefined:pendingOpts})});
+ socket=io({auth:{token:accountToken||''},transports:['websocket','polling'],reconnection:true,reconnectionAttempts:Infinity,reconnectionDelay:1000,reconnectionDelayMax:10000,randomizationFactor:0.5,timeout:30000});
+ socket.on('connect',()=>{$('netbar').hidden=true;socket.emit('joinRoom',{room:room||null,name:joiningName,key:dev,look,password:activePass,inviteToken:pendingAccountInviteToken,roomOptions:room?undefined:pendingOpts})});
  socket.on('joined',data=>{
-  myId=data.id;code=data.code;room=code;host=!!data.isHost;joined=true;setBusy(false);setErr('');
+  myId=data.id;code=data.code;room=code;pendingAccountInviteToken='';host=!!data.isHost;joined=true;setBusy(false);setErr('');
   try{history.replaceState(null,'','#'+code)}catch(e){}
   try{sessionStorage.setItem('ky_session',JSON.stringify({code,pass:activePass}))}catch(e){}
   $('code').textContent=code;socket.emit('voice:join');
  });
  socket.on('gameState',state=>onView(state));
+ socket.on('friend:invite',invite=>{if(Date.now()>invite.expiresAt)return;askConfirm('Arkadaş daveti',invite.from+' seni '+invite.code+' odasına çağırıyor. Katılmak ister misin?','Katıl',async()=>{try{const d=await api('/api/account/invites/'+encodeURIComponent(invite.id)+'/accept','POST',{});pendingAccountInviteToken=d.token;openInvite(d.code);}catch(e){toast(e.message)}});});
+ socket.on('account:replaced',()=>{toast('Hesabın başka bir oturumda açıldı.');});
  socket.on('gameEvent',kind=>onEv(kind));
  socket.on('voice:peers',ids=>{(ids||[]).forEach(id=>{if(String(myId)<String(id))createVoicePeer(id,true);else createVoicePeer(id,false);});});
  socket.on('voice:peer-joined',id=>{if(String(myId)<String(id))createVoicePeer(id,true);else createVoicePeer(id,false);});
  socket.on('voice:signal',packet=>handleVoiceSignal(packet));
  socket.on('voice:peer-left',id=>closeVoicePeer(id));
+ socket.on('connect_error',err=>{if(err?.message?.includes('account_auth'))toast('Hesap oturumu doğrulanamadı; tekrar giriş yap.');});
  socket.on('roomError',message=>{
   if(joined){resetClient();showView('menu');showBad('Odaya yeniden girilemedi',message);return}
   try{socket.removeAllListeners();socket.disconnect()}catch(e){}socket=null;setBusy(false);setErr(message);
@@ -637,7 +659,8 @@ $('back').onclick=()=>{if(!host||V.phase!=='end')return;socket?.emit('resetGame'
 /* ---- WebRTC bas-konuş ses sistemi ---- */
 const voicePeers=new Map();
 let micStream=null,pttHeld=false,voiceMuted=false,voiceReady=false;
-const rtcConfig={iceServers:[{urls:'stun:stun.l.google.com:19302'}]};
+let rtcConfig={iceServers:[{urls:'stun:stun.l.google.com:19302'}]};
+fetch('/api/rtc-config',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(c=>{if(c?.iceServers?.length)rtcConfig={iceServers:c.iceServers};}).catch(()=>{});
 function voiceStatus(text){$('voiceStatus').textContent=text;}
 function voiceSignal(to,data){if(socket?.connected)socket.emit('voice:signal',{to,data});}
 function createVoicePeer(peerId,initiator){
@@ -760,6 +783,7 @@ function renderLobby(s,list,m){
  $('start').disabled=n<4;$('startT').textContent=n<4?`En az 4 oyuncu gerek (${n}/4)`:'Oyunu başlat';
 }
 function onView(s){
+ if(!s.cameraFeed)$('cctvPanel').hidden=true;
  const old=V;V=s;V.cfg=s.cfg;host=!!s.host;const m=s.players[s.me.id];
  if(s.phase!=='play'||!s.rx){stopSound('sabotage');reactorBeepAt=0;}
  else if(s.rx>0&&!(old.rx>0))playSound('sabotage');
@@ -782,7 +806,7 @@ function onView(s){
  if(s.phase==='res')set('rt',esc(s.text)+(s.tally&&s.tally.length?'<div class="tally">'+s.tally.map(t=>esc(t[0])+': '+t[1]).join(' • ')+'</div>':''));
  if(s.phase==='end'){
   const won=m.imp===(s.win==='i');
-  if(s.round!==countedRound){countedRound=s.round;const a=readStats();a.games++;if(won)a.wins++;a.kills+=m.st?.k||0;a.tasks+=m.st?.t||0;if(m.imp)a.impostor++;else a.crew++;lsSet('ky_stats',JSON.stringify(a));if(accountToken)api('/api/account/stats','POST',{...a,xp:(a.games*25+a.wins*75+a.tasks*5)}).catch(()=>{})}
+  if(s.round!==countedRound){countedRound=s.round;const a=readStats();a.games++;if(won)a.wins++;a.kills+=m.st?.k||0;a.tasks+=m.st?.t||0;if(m.imp)a.impostor++;else a.crew++;lsSet('ky_stats',JSON.stringify(a));/* V2.4: client-side career totals are display-only; server-authoritative rewards are not yet wired to account-bound match sessions. */}
   s.won=won;$('et').textContent=won?'Zafer':'Yenilgi';$('et').className=won?'win':'lose';
   $('esub').textContent=s.win==='i'?'Sabotajcılar kazandı':'Mürettebat kazandı';
   const rows=[...list].sort((a,b)=>(+b[1].imp)-(+a[1].imp)||a[1].name.localeCompare(b[1].name));
@@ -795,16 +819,19 @@ $('cs').onclick=()=>{const t=$('ci').value.trim();if(t){send({t:'chat',m:t});$('
 const nearTask=()=>V.me.tasks.find(i=>!V.me.done.includes(i)&&dist(me,P(SPOTS[i][0],SPOTS[i][1]))<70);
 const EMO=['👋','❓','🚨','👀','👍','😂'],RP=[P(150,650),P(1830,650)];
 $('emo').innerHTML=EMO.map((e,i)=>`<button data-e="${i}">${e}</button>`).join('');$('eb').onclick=()=>$('emo').hidden=!$('emo').hidden;$('emo').onclick=e=>{const k=e.target.dataset.e;if(k!=null){send({t:'emo',k:+k});$('emo').hidden=true}};
-const B={use:'✋ Kullan',report:'📢 Rapor et',em:'🚨 Toplantı',kill:'⚡ Etkisizleştir',vent:'🕳️ Havalandırma',sab:'💡 Işıkları kes',sab2:'☢️ Reaktör',comms:'📡 İletişimi kes',doors:'🚪 Kapıları kilitle',oxygen:'🫁 Oksijeni kes',cameras:'📷 Kameraları kes',rfix:'🔧 Reaktörü tut'};
+const B={use:'✋ Kullan',report:'📢 Rapor et',em:'🚨 Toplantı',kill:'⚡ Etkisizleştir',vent:'🕳️ Havalandırma',sab:'💡 Işıkları kes',sab2:'☢️ Reaktör',comms:'📡 İletişimi kes',doors:'🚪 Kapıları kilitle',oxygen:'🫁 Oksijeni kes',cameras:'📷 Kameraları kes',rfix:'🔧 Reaktörü tut',cctv:'📹 CCTV izle'};
 $('btns').innerHTML=Object.entries(B).map(([k,v])=>`<button data-a="${k}">${v}</button>`).join('');
 function hud(m){
  const s=V.me,al=m.alive;
  const on={use:nearTask()!==undefined||al&&(V.lights||V.comms||V.doors||V.oxygen)&&dist(me,PANEL)<80||al&&V.cameras&&dist(me,P(1500,220))<110,report:al&&V.bodies.some(b=>dist(me,b)<95),em:al&&s.em&&!V.lights&&!V.rx&&dist(me,TABLE)<95,
-  kill:al&&!s.cd&&Object.entries(V.players).some(([k,p])=>k!==s.id&&p.alive&&!p.imp&&p.x!=null&&dist(me,p)<75),vent:al&&VENTS.some(v=>dist(me,v)<55),sab:al&&!V.lights&&!V.rx&&!s.sab,sab2:al&&!V.lights&&!V.rx&&!s.sab,rfix:al&&V.rx>0&&RP.some(p=>dist(me,p)<85),comms:al&&!V.comms&&!V.lights&&!V.rx&&!s.sab,doors:al&&!V.doors&&!V.lights&&!V.rx&&!s.sab,oxygen:al&&!V.oxygen&&!V.lights&&!V.rx&&!s.sab,cameras:al&&!V.cameras&&!V.lights&&!V.rx&&!s.sab};
+  kill:al&&!s.cd&&Object.entries(V.players).some(([k,p])=>k!==s.id&&p.alive&&!p.imp&&p.x!=null&&dist(me,p)<75),vent:al&&VENTS.some(v=>dist(me,v)<55),sab:al&&!V.lights&&!V.rx&&!s.sab,sab2:al&&!V.lights&&!V.rx&&!s.sab,rfix:al&&V.rx>0&&RP.some(p=>dist(me,p)<85),comms:al&&!V.comms&&!V.lights&&!V.rx&&!s.sab,doors:al&&!V.doors&&!V.lights&&!V.rx&&!s.sab,oxygen:al&&!V.oxygen&&!V.lights&&!V.rx&&!s.sab,cameras:al&&!V.cameras&&!V.lights&&!V.rx&&!s.sab,cctv:al&&!m.imp&&!V.cameras&&dist(me,P(1500,220))<100};
  for(const b of $('btns').children){const k=b.dataset.a;b.disabled=!on[k];b.hidden=(!m.imp&&['kill','vent','sab','sab2','comms','doors','oxygen','cameras'].includes(k))||(k==='rfix'&&!V.rx);if(k==='kill')b.textContent=s.cd?s.cd+' sn':B.kill;if(k==='sab'||k==='sab2')b.textContent=s.sab&&!V.lights&&!V.rx?s.sab+' sn':B[k]}
  const r=ROOMS.find(r=>me.x>=r[1]&&me.y>=r[2]&&me.x<=r[1]+r[3]&&me.y<=r[2]+r[4]);
  const pct=Math.round(V.prog*100),tl=s.tasks.map(i=>{const d=s.done.includes(i);return `<div class="${d?'dn':''}">${d?'✔':'○'} ${TN[i]}</div>`}).join('');
  set('info',`<div class="bar"><i style="width:${pct}%"></i><b>Görevler %${pct}</b></div><div class="rm">📍 ${r?r[0]:'Koridor'}${al?'':' 👻'}</div><div class="tl">${tl}</div>${V.lights?'<div class="warn">⚠ Elektrik odasında ışıkları onar!</div>':''}${V.comms?'<div class="warn">📡 İletişim kesildi · Panelde onar</div>':''}${V.doors?'<div class="warn">🚪 Kapılar kilitli · Panelde aç</div>':''}${V.oxygen?`<div class="warn">🫁 Oksijen arızası · ${V.oxygen} sn · Panelde onar</div>`:''}${V.cameras?`<div class="warn">📷 Güvenlik kameraları devre dışı · ${V.cameras} sn</div>`:''}${V.rx?`<div class="warn">☢ REAKTÖR ${V.rx} sn! Motor ve Köprü panelini aynı anda tut ${V.rh[0]?'✔':'○'} ${V.rh[1]?'✔':'○'}</div>`:''}`);
+ const cp=$('cctvPanel');
+ if(s.cameraFeed){cp.hidden=false;cp.innerHTML=s.cameraFeed.map(cam=>`<div class="cctvTile"><b>● CAM 0${cam.index+1} · ${esc(cam.name)}</b><div class="cctvRadar">${cam.players.map(q=>`<i class="cctvDot" title="${esc(q.name)}" style="left:${q.x}%;top:${q.y}%;background:${COL[q.color]||'#fff'};color:${COL[q.color]||'#fff'}"></i>`).join('')}</div><small>${cam.players.length?cam.players.length+' hareket algılandı':'Hareket yok'}</small></div>`).join('')+`<button class="sec sm" id="cctvClose">Kamerayı kapat · ${s.cctvRemaining||0} sn</button>`;const cb=$('cctvClose');if(cb)cb.onclick=()=>send({t:'cctvOff'});}
+ else cp.hidden=true;
 }
 $('btns').onclick=e=>{const a=e.target.dataset.a;if(!a)return;if(a==='rfix')return send({t:'rfix',i:RP.findIndex(p=>dist(me,p)<85)});if(a!=='use')return send({t:a});
  if(V.comms)return send({t:'fixComms'});if(V.doors)return send({t:'fixDoors'});if(V.oxygen)return send({t:'fixOxygen'});if(V.cameras&&dist(me,P(1500,220))<110)return send({t:'fixCameras'});
