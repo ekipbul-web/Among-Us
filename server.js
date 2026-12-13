@@ -2,12 +2,14 @@
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
+const Redis = require('ioredis');
 const crypto = require('crypto');
 const store = require('./storage');
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, { pingInterval: 25000, pingTimeout: 60000, connectTimeout: 45000, upgradeTimeout: 20000, maxHttpBufferSize: 1e5, perMessageDeflate: false });
+const allowedOrigins=(process.env.ALLOWED_ORIGINS||'').split(',').map(x=>x.trim()).filter(Boolean);
+const io = new Server(server, { cors:{origin:allowedOrigins.length?allowedOrigins:false,credentials:true}, pingInterval: 25000, pingTimeout: 60000, connectTimeout: 45000, upgradeTimeout: 20000, maxHttpBufferSize: 1e5, perMessageDeflate: false });
 server.keepAliveTimeout = 65000;
 server.headersTimeout = 66000;
 server.requestTimeout = 30000;
@@ -18,11 +20,15 @@ app.use(express.static('public', { extensions: ['html'], etag: true, maxAge: '1h
 app.get('/health', (_req, res) => {
   let players=0, activeRooms=0;
   for(const room of rooms.values()){const n=Object.keys(room.G.players).length;players+=n;if(n)activeRooms++;}
-  res.json({ok:true,service:'kor-yorunge-backend',uptime:Math.floor(process.uptime()),rooms:activeRooms,players,memory:Math.round(process.memoryUsage().heapUsed/1048576)});
+  res.json({ok:true,service:'kor-yorunge-backend',version:'2.4.1',uptime:Math.floor(process.uptime()),rooms:activeRooms,players,memory:Math.round(process.memoryUsage().heapUsed/1048576),storage:store.mode,redis:redisReady()?'ready':(redis?'degraded':'not_configured')});
 });
 
 // ---- Kalıcı hesaplar, profil, kozmetik ve arkadaş sistemi ----
-const AUTH_SECRET=process.env.AUTH_SECRET||crypto.randomBytes(32).toString('hex');
+const AUTH_SECRET=process.env.AUTH_SECRET || (process.env.NODE_ENV==='production' ? '' : 'local-development-only-change-me');
+if(!AUTH_SECRET || AUTH_SECRET.length<32) throw new Error('AUTH_SECRET zorunludur ve en az 32 karakter olmalıdır.');
+const redis=process.env.REDIS_URL?new Redis(process.env.REDIS_URL,{lazyConnect:true,maxRetriesPerRequest:1,enableReadyCheck:true,retryStrategy:times=>times>10?null:Math.min(times*200,2000)}):null;
+let redisRestoreReady=!redis;
+const redisReady=()=>!!(redis&&redis.status==='ready');
 const authLog=new Map();
 const accountName=s=>String(s||'').trim().toLowerCase();
 const validAccount=s=>/^[a-z0-9_]{3,18}$/.test(s);
@@ -31,17 +37,96 @@ function makeToken(username){const payload=Buffer.from(JSON.stringify({u:usernam
 function tokenUser(req){try{const t=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');const [p,sig]=t.split('.');const expected=crypto.createHmac('sha256',AUTH_SECRET).update(p).digest();const actual=Buffer.from(sig,'base64url');if(actual.length!==expected.length||!crypto.timingSafeEqual(actual,expected))return null;const d=JSON.parse(Buffer.from(p,'base64url'));return d.exp>Date.now()&&validAccount(d.u)?d.u:null;}catch(_){return null;}}
 function authRequired(req,res,next){const u=tokenUser(req);if(!u)return res.status(401).json({ok:false,error:'Oturum geçersiz veya süresi dolmuş.'});req.account=u;next();}
 function accountLimit(req,res){const ip=req.ip||'?',t=Date.now(),a=(authLog.get(ip)||[]).filter(x=>t-x<60000);if(a.length>=12){res.status(429).json({ok:false,error:'Çok fazla deneme. Bir dakika bekle.'});return true;}a.push(t);authLog.set(ip,a);return false;}
+app.get('/api/rtc-config',(_req,res)=>{const iceServers=[{urls:'stun:stun.l.google.com:19302'}];if(process.env.TURN_URL&&process.env.TURN_USERNAME&&process.env.TURN_CREDENTIAL){iceServers.push({urls:process.env.TURN_URL.split(',').map(x=>x.trim()),username:process.env.TURN_USERNAME,credential:process.env.TURN_CREDENTIAL});}res.set('Cache-Control','no-store').json({iceServers,turnConfigured:iceServers.length>1});});
 app.get('/api/storage-status',(_req,res)=>res.json({ok:true,mode:store.mode,persistent:store.remote,notice:store.remote?'Supabase kalıcı depolama bağlı.':'Yerel JSON depolama aktif; Render ücretsiz instance yeniden oluşturulursa dosya kaybolabilir. Supabase bağlayın.'}));
 app.post('/api/account/register',async(req,res)=>{try{if(accountLimit(req,res))return;const username=accountName(req.body?.username),password=String(req.body?.password||'');if(!validAccount(username))return res.status(400).json({ok:false,error:'Kullanıcı adı 3-18 karakter; harf, rakam ve _ kullan.'});if(password.length<8||password.length>128)return res.status(400).json({ok:false,error:'Şifre 8-128 karakter olmalı.'});if(await store.get('account:'+username))return res.status(409).json({ok:false,error:'Bu kullanıcı adı zaten kullanılıyor.'});const salt=crypto.randomBytes(16).toString('hex');const account={username,salt,passwordHash:passHash(password,salt),createdAt:Date.now(),profile:{displayName:username,look:{h:0,v:0,skin:0,accessory:0}},stats:{games:0,wins:0,kills:0,tasks:0,crew:0,impostor:0,xp:0,level:1},cosmetics:{owned:['skin-0','hat-0'],equipped:{skin:0,hat:0}},friends:[]};const created=await store.create('account:'+username,account);if(!created)return res.status(409).json({ok:false,error:'Bu kullanıcı adı zaten kullanılıyor.'});res.json({ok:true,token:makeToken(username),account:publicAccount(account)});}catch(e){console.error('register',e);res.status(503).json({ok:false,error:'Hesap depolama servisine ulaşılamadı.'});}});
-app.post('/api/account/login',async(req,res)=>{try{if(accountLimit(req,res))return;const username=accountName(req.body?.username),password=String(req.body?.password||'');const a=validAccount(username)?await store.get('account:'+username):null;if(!a||!crypto.timingSafeEqual(Buffer.from(passHash(password,a.salt),'hex'),Buffer.from(a.passwordHash,'hex')))return res.status(401).json({ok:false,error:'Kullanıcı adı veya şifre hatalı.'});res.json({ok:true,token:makeToken(username),account:publicAccount(a)});}catch(e){console.error('login',e);res.status(503).json({ok:false,error:'Hesap servisi geçici olarak kullanılamıyor.'});}});
+app.post('/api/account/login',async(req,res)=>{try{if(accountLimit(req,res))return;const username=accountName(req.body?.username),password=String(req.body?.password||'');const a=validAccount(username)?await store.get('account:'+username):null;if(!a||!a.salt||!a.passwordHash||!safePasswordCheck(password,a))return res.status(401).json({ok:false,error:'Kullanıcı adı veya şifre hatalı.'});res.json({ok:true,token:makeToken(username),account:publicAccount(a)});}catch(e){console.error('login',e);res.status(503).json({ok:false,error:'Hesap servisi geçici olarak kullanılamıyor.'});}});
+function safePasswordCheck(password,a){try{const x=Buffer.from(passHash(password,a.salt),'hex'),y=Buffer.from(a.passwordHash,'hex');return x.length===y.length&&crypto.timingSafeEqual(x,y);}catch(_){return false;}}
 function publicAccount(a){return {username:a.username,profile:a.profile,stats:a.stats,cosmetics:a.cosmetics,friends:a.friends||[]};}
 app.get('/api/account/me',authRequired,async(req,res)=>{const a=await store.get('account:'+req.account);if(!a)return res.status(404).json({ok:false});res.json({ok:true,account:publicAccount(a)});});
 app.put('/api/account/profile',authRequired,async(req,res)=>{try{const a=await store.get('account:'+req.account);if(!a)return res.status(404).json({ok:false});const p=req.body?.profile||{};a.profile={displayName:String(p.displayName||a.username).replace(/[<>\x00-\x1f]/g,'').slice(0,18),look:{h:Number.isInteger(p.look?.h)?Math.max(0,Math.min(5,p.look.h)):0,v:Number.isInteger(p.look?.v)?Math.max(0,Math.min(4,p.look.v)):0,skin:Number.isInteger(p.look?.skin)?Math.max(0,Math.min(14,p.look.skin)):0,accessory:Number.isInteger(p.look?.accessory)?Math.max(0,Math.min(7,p.look.accessory)):0}};if(p.cosmetics&&typeof p.cosmetics==='object')a.cosmetics=p.cosmetics;await store.put('account:'+req.account,a);res.json({ok:true,account:publicAccount(a)});}catch(e){res.status(503).json({ok:false,error:'Profil kaydedilemedi.'});}});
-app.post('/api/account/stats',authRequired,async(req,res)=>{try{const a=await store.get('account:'+req.account);if(!a)return res.status(404).json({ok:false});const d=req.body||{};for(const k of ['games','wins','kills','tasks','crew','impostor','xp'])if(Number.isFinite(d[k]))a.stats[k]=Math.max(0,Math.min(1e9,Math.floor(d[k])));a.stats.level=Math.max(1,Math.floor(Math.sqrt(a.stats.xp/100))+1);await store.put('account:'+req.account,a);res.json({ok:true,stats:a.stats});}catch(e){res.status(503).json({ok:false,error:'İstatistikler kaydedilemedi.'});}});
+app.post('/api/account/stats',authRequired,(_req,res)=>res.status(410).json({ok:false,error:'İstemci kaynaklı istatistik güncellemesi devre dışı. Ödüller yalnızca doğrulanmış sunucu maç sonuçlarından verilir.'}));
 app.get('/api/account/friends',authRequired,async(req,res)=>{try{const rows=await store.list('friend:'+req.account+':');const friends=[];for(const r of rows){const u=r.payload?.username;if(u&&await store.get('account:'+u))friends.push({username:u,since:r.payload.since});}res.json({ok:true,friends});}catch(e){res.status(503).json({ok:false,error:'Arkadaş listesi alınamadı.'});}});
-app.post('/api/account/friends',authRequired,async(req,res)=>{try{const friend=accountName(req.body?.username);if(!validAccount(friend)||friend===req.account)return res.status(400).json({ok:false,error:'Geçerli bir farklı kullanıcı adı gir.'});const target=await store.get('account:'+friend);if(!target)return res.status(404).json({ok:false,error:'Bu hesap bulunamadı.'});const own=await store.get('account:'+req.account);await store.put('friend:'+req.account+':'+friend,{username:friend,since:Date.now()});await store.put('friend:'+friend+':'+req.account,{username:req.account,since:Date.now()});res.json({ok:true,username:friend});}catch(e){res.status(503).json({ok:false,error:'Arkadaş eklenemedi.'});}});
+app.post('/api/account/friends',authRequired,async(req,res)=>{if(apiLimited(req,20))return res.status(429).json({ok:false,error:'Çok fazla istek. Biraz bekle.'});try{const friend=accountName(req.body?.username);if(!validAccount(friend)||friend===req.account)return res.status(400).json({ok:false,error:'Geçerli bir farklı kullanıcı adı gir.'});const target=await store.get('account:'+friend);if(!target)return res.status(404).json({ok:false,error:'Bu hesap bulunamadı.'});if(await store.get('friend:'+req.account+':'+friend))return res.status(409).json({ok:false,error:'Zaten arkadaşsınız.'});const id='friend-request:to:'+friend+':'+req.account;if(await store.get(id))return res.status(409).json({ok:false,error:'İstek zaten gönderilmiş.'});await store.put(id,{from:req.account,to:friend,createdAt:Date.now()});res.json({ok:true,username:friend,requestSent:true});}catch(e){res.status(503).json({ok:false,error:'Arkadaş eklenemedi.'});}});
 app.delete('/api/account/friends/:username',authRequired,async(req,res)=>{const friend=accountName(req.params.username);await store.del('friend:'+req.account+':'+friend);await store.del('friend:'+friend+':'+req.account);res.json({ok:true});});
 
+
+
+// Account-to-socket binding. A socket can only represent the account whose
+// signed bearer token was supplied in the Socket.IO handshake.
+const accountSockets = new Map();
+function socketTokenUser(token) {
+  try {
+    const [p, sig] = String(token || '').split('.');
+    if (!p || !sig) return null;
+    const expected = crypto.createHmac('sha256', AUTH_SECRET).update(p).digest();
+    const actual = Buffer.from(sig, 'base64url');
+    if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) return null;
+    const d = JSON.parse(Buffer.from(p, 'base64url'));
+    return d.exp > Date.now() && validAccount(d.u) ? d.u : null;
+  } catch (_) { return null; }
+}
+app.get('/api/account/friends/requests', authRequired, async (req,res) => {
+  try {
+    const rows = await store.list('friend-request:to:'+req.account+':');
+    res.json({ok:true,requests:rows.map(r=>r.payload).filter(Boolean)});
+  } catch (_) { res.status(503).json({ok:false,error:'Arkadaşlık istekleri alınamadı.'}); }
+});
+app.post('/api/account/friends/requests', authRequired, async (req,res) => {
+  if(apiLimited(req,20))return res.status(429).json({ok:false,error:'Çok fazla istek. Biraz bekle.'});
+  try {
+    const to=accountName(req.body?.username);
+    if(!validAccount(to)||to===req.account) return res.status(400).json({ok:false,error:'Geçerli bir kullanıcı adı gir.'});
+    if(!await store.get('account:'+to)) return res.status(404).json({ok:false,error:'Bu hesap bulunamadı.'});
+    if(await store.get('friend:'+req.account+':'+to)) return res.status(409).json({ok:false,error:'Zaten arkadaşsınız.'});
+    const id='friend-request:to:'+to+':'+req.account;
+    if(await store.get(id)) return res.status(409).json({ok:false,error:'İstek zaten gönderilmiş.'});
+    await store.put(id,{from:req.account,to,createdAt:Date.now()});
+    res.json({ok:true});
+  } catch (_) { res.status(503).json({ok:false,error:'İstek gönderilemedi.'}); }
+});
+app.post('/api/account/friends/requests/:username', authRequired, async (req,res) => {
+  if(apiLimited(req,30))return res.status(429).json({ok:false,error:'Çok fazla istek. Biraz bekle.'});
+  try {
+    const from=accountName(req.params.username), id='friend-request:to:'+req.account+':'+from;
+    const request=await store.get(id);
+    if(!request) return res.status(404).json({ok:false,error:'Bekleyen istek bulunamadı.'});
+    const accept=req.body?.accept===true;
+    await store.del(id);
+    if(accept) {
+      const since=Date.now();
+      await store.put('friend:'+req.account+':'+from,{username:from,since});
+      await store.put('friend:'+from+':'+req.account,{username:req.account,since});
+    }
+    res.json({ok:true,accepted:accept});
+  } catch (_) { res.status(503).json({ok:false,error:'İstek işlenemedi.'}); }
+});
+app.get('/api/account/invites', authRequired, async (req,res) => {
+  try { const rows=await store.list('invite:'+req.account+':');const invites=rows.filter(r=>r.payload?.expiresAt>Date.now()).map(r=>({id:r.id,...r.payload}));res.json({ok:true,invites}); }
+  catch (_) { res.status(503).json({ok:false,error:'Davetler alınamadı.'}); }
+});
+app.post('/api/account/invites/:id/accept', authRequired, async (req,res) => {
+  if(apiLimited(req,30))return res.status(429).json({ok:false,error:'Çok fazla istek. Biraz bekle.'});
+  try { const id=String(req.params.id||'');if(!id.startsWith('invite:'+req.account+':'))return res.status(403).json({ok:false,error:'Davet sana ait değil.'});const invite=await store.get(id);if(!invite||invite.expiresAt<Date.now())return res.status(404).json({ok:false,error:'Davet bulunamadı veya süresi doldu.'});const room=rooms.get(invite.code);if(!room||room.G.phase!=='lobby')return res.status(409).json({ok:false,error:'Oda artık katılım kabul etmiyor.'});await store.del(id);res.json({ok:true,code:invite.code,token:invite.token}); }
+  catch (_) { res.status(503).json({ok:false,error:'Davet işlenemedi.'}); }
+});
+app.post('/api/account/invites', authRequired, async (req,res) => {
+  if(apiLimited(req,20))return res.status(429).json({ok:false,error:'Çok fazla davet. Biraz bekle.'});
+  try {
+    const to=accountName(req.body?.username), code=normCode(req.body?.code);
+    if(!validAccount(to)||!code||code.length!==6) return res.status(400).json({ok:false,error:'Arkadaş ve geçerli oda kodu gerekli.'});
+    if(!await store.get('friend:'+req.account+':'+to)) return res.status(403).json({ok:false,error:'Yalnızca arkadaşlarını davet edebilirsin.'});
+    const room=rooms.get(code);
+    if(!room||room.G.phase!=='lobby') return res.status(409).json({ok:false,error:'Oda artık davet kabul etmiyor.'});
+    const token=crypto.randomBytes(24).toString('base64url'),id='invite:'+to+':'+crypto.randomUUID();
+    const invite={from:req.account,code,token,createdAt:Date.now(),expiresAt:Date.now()+10*60*1000};
+    room.inviteTokens.set(token,{username:to,expiresAt:invite.expiresAt});
+    await store.put(id,invite);
+    const target=accountSockets.get(to);
+    if(target?.connected) target.emit('friend:invite',{...invite,id});
+    res.json({ok:true,delivered:!!target?.connected});
+  } catch (_) { res.status(503).json({ok:false,error:'Davet gönderilemedi.'}); }
+});
 
 // ---- Davet doğrulama ve açık oda listesi ----
 const apiLog = new Map();
@@ -122,10 +207,33 @@ const setLook = (p,l) => { l=l&&typeof l==='object'?l:{}; p.h=Number.isInteger(l
 
 function makeRoom(code) {
   const G = { code, phase:'lobby', players:{}, hostId:null, bodies:[], lights:false, oxygenEnd:0, camerasUntil:0, votes:{}, chat:[], lobbyChat:[], seq:0, pid:0, cfg:{imp:0,cd:25,meet:60,spd:1,maxPlayers:10,taskCount:4,privacy:'public'}, passwordHash:null, comms:false, doorsUntil:0, tally:[], end:0, createdAt:now(), lastEmpty:now(), sab:0, win:null };
-  const room = { G, owners:new Map(), sockets:new Map(), banned:new Set(), lastStateAt:0, acousticCache:new Map() };
+  const room = { G, owners:new Map(), sockets:new Map(), banned:new Set(), inviteTokens:new Map(), lastStateAt:0, lastPersistAt:0, acousticCache:new Map() };
   rooms.set(code, room);
   return room;
 }
+async function persistRoom(code,room) {
+  if(!redisReady())return;
+  const snapshot={G:room.G,owners:[...room.owners.entries()],banned:[...room.banned],inviteTokens:[...room.inviteTokens.entries()],savedAt:now()};
+  await redis.set('ky:room:'+code,JSON.stringify(snapshot),'EX',24*60*60);
+}
+async function restoreRedisRooms() {
+  if(!redisReady())return;
+  let cursor='0';
+  do {
+    const result=await redis.scan(cursor,'MATCH','ky:room:*','COUNT',100);cursor=result[0];
+    for(const key of result[1]) {
+      try {
+        const raw=await redis.get(key);if(!raw)continue;
+        const snapshot=JSON.parse(raw),code=key.slice('ky:room:'.length);
+        if(!snapshot.G||!snapshot.G.code||snapshot.G.code!==code)continue;
+        const room={G:snapshot.G,owners:new Map(snapshot.owners||[]),sockets:new Map(),banned:new Set(snapshot.banned||[]),inviteTokens:new Map(snapshot.inviteTokens||[]),lastStateAt:0,lastPersistAt:now(),acousticCache:new Map()};
+        for(const p of Object.values(room.G.players||{}))p.off=now();
+        rooms.set(code,room);
+      } catch(err) { console.error('Redis oda snapshot okunamadı:',key,err.message); }
+    }
+  } while(cursor!=='0');
+}
+if(redis)redis.connect().then(restoreRedisRooms).then(()=>{redisRestoreReady=true;console.log('Redis oda snapshotları hazır.');}).catch(e=>{redisRestoreReady=true;console.error('Redis oda servisi kullanılamıyor; geçici RAM modu:',e.message);});
 function spawn(p) { const a=Math.random()*Math.PI*2; p.x=1000+Math.cos(a)*90; p.y=230+Math.sin(a)*90; p.tp++; }
 function addPlayer(room,id,name,look) {
   const G=room.G, used=Object.values(G.players).map(p=>p.c);
@@ -143,8 +251,8 @@ function startGame(room,id) {
   if(id!==G.hostId || G.phase!=='lobby') return;
   const ids=Object.keys(G.players); if(ids.length<4)return;
   const maxImp=Math.max(1,Math.floor((ids.length-1)/2)), nImp=G.cfg.imp?Math.min(G.cfg.imp,maxImp):(ids.length>=7?2:1), impostors=shuffle(ids).slice(0,nImp);
-  for(const pid of ids){const p=G.players[pid];spawn(p);Object.assign(p,{role:impostors.includes(pid)?'i':'c',alive:true,shown:false,em:1,cd:now()+15000,done:[],tasks:shuffle(SPOTS.map((_,i)=>i)).slice(0,G.cfg.taskCount||4)});}
-  Object.assign(G,{phase:'play',comms:false,doorsUntil:0,oxygenEnd:0,camerasUntil:0,bodies:[],lights:false,sab:now()+20000,round:++G.seq,votes:{},chat:[],tally:[],react:null,win:null});
+  for(const pid of ids){const p=G.players[pid];spawn(p);Object.assign(p,{role:impostors.includes(pid)?'i':'c',alive:true,shown:false,cctvUntil:0,em:1,cd:now()+15000,done:[],tasks:shuffle(SPOTS.map((_,i)=>i)).slice(0,G.cfg.taskCount||4)});}
+  Object.assign(G,{matchId:crypto.randomUUID(),matchStartedAt:now(),resultRecordedAt:null,resultAttemptAt:0,resultWritePending:false,phase:'play',comms:false,doorsUntil:0,oxygenEnd:0,camerasUntil:0,bodies:[],lights:false,sab:now()+20000,round:++G.seq,votes:{},chat:[],tally:[],react:null,win:null});
 }
 function meeting(room,why) {
   const G=room.G; if(G.phase!=='play')return;
@@ -184,6 +292,8 @@ function act(room,id,m) {
   if(m.t==='fixOxygen'&&G.oxygenEnd>t&&dist(p,PANEL)<100)G.oxygenEnd=0;
   if(m.t==='cameras'&&imp&&!G.lights&&!G.react&&!G.comms&&t>=G.sab&&!G.camerasUntil){G.camerasUntil=t+40000;G.sab=t+45000;for(const pid of Object.keys(G.players))sendEvent(room,pid,'cameras');}
   if(m.t==='fixCameras'&&G.camerasUntil>t&&dist(p,P(1500,220))<110)G.camerasUntil=0;
+  if(m.t==='cctv'&&p.role==='c'&&dist(p,P(1500,220))<110&&!G.camerasUntil)p.cctvUntil=t+20000;
+  if(m.t==='cctvOff')p.cctvUntil=0;
   if(m.t==='sab2'&&imp&&!G.lights&&!G.react&&t>=G.sab){G.react={end:t+30000,h:[0,0]};for(const pid of Object.keys(G.players))sendEvent(room,pid,'alarm');}
   if(m.t==='rfix'&&G.react&&(m.i===0||m.i===1)&&dist(p,RP[m.i])<90)G.react.h[m.i]=t;
   if(m.t==='sab'&&imp&&!G.lights&&!G.react&&t>=G.sab){G.lights=true;for(const pid of Object.keys(G.players))sendEvent(room,pid,'dark');}
@@ -191,6 +301,25 @@ function act(room,id,m) {
 }
 function progress(G){let d=0,total=0;for(const p of Object.values(G.players))if(p.role==='c'&&p.tasks.length&&!p.left){d+=p.done.length;total+=p.tasks.length;}return total?d/total:0;}
 function winner(G){const alive=Object.values(G.players).filter(p=>p.alive),imps=alive.filter(p=>p.role==='i').length;return !imps?'c':imps>=alive.length-imps?'i':progress(G)>=1?'c':null;}
+async function recordMatchResults(G) {
+  if(!G.matchId||G.resultRecordedAt)return;
+  const duration=Math.max(0,Math.floor(((G.matchFinishedAt||now())-(G.matchStartedAt||now()))/1000));
+  for(const p of Object.values(G.players)) {
+    if(!p.account)continue;
+    const ledger='match:'+G.matchId+':'+p.account;
+    if(await store.get(ledger))continue;
+    const account=await store.get('account:'+p.account);
+    if(!account)continue;
+    const won=(G.win==='i')===(p.role==='i');
+    const delta={games:1,wins:won?1:0,kills:p.st?.k||0,tasks:p.st?.t||0,crew:p.role==='c'?1:0,impostor:p.role==='i'?1:0,xp:(won?100:25)+(p.st?.t||0)*5+(p.st?.k||0)*10};
+    account.stats=account.stats||{games:0,wins:0,kills:0,tasks:0,crew:0,impostor:0,xp:0,level:1};
+    for(const [k,v] of Object.entries(delta))account.stats[k]=(Number(account.stats[k])||0)+v;
+    account.stats.level=Math.max(1,Math.floor((account.stats.xp||0)/500)+1);
+    await store.put('account:'+p.account,account);
+    await store.create(ledger,{matchId:G.matchId,username:p.account,won,role:p.role,duration,delta,finishedAt:G.matchFinishedAt||now()});
+  }
+  G.resultRecordedAt=now();
+}
 function view(room,id){
   const G=room.G,me=G.players[id]; if(!me)return null;
   const all=G.phase!=='play'||!me.alive,players={};
@@ -204,7 +333,11 @@ function view(room,id){
     const gain = G.phase === 'meet' ? 1 : G.phase === 'play' ? acousticGain(room,id,me,peerId,peer) : 0;
     voiceLevels[peerId] = gain;
   }
-  return {phase:G.phase,round:G.round,players,voiceLevels,host:G.hostId===id,bodies:(G.bodies||[]).filter(b=>all||dist(me,b)<420),lights:G.lights,comms:!!G.comms,oxygen:Math.max(0,Math.ceil((G.oxygenEnd-now())/1000)),cameras:Math.max(0,Math.ceil((G.camerasUntil-now())/1000)),doors:Math.max(0,Math.ceil(((G.doorsUntil||0)-now())/1000)),roomOptions:{password:!!room.passwordHash,cfg:G.cfg},text:G.text,out:G.out,win:G.win,chat:G.chat,lobbyChat:G.phase==='lobby'?G.lobbyChat:undefined,cfg:G.cfg,tally:G.tally,rx:G.react?Math.max(0,Math.ceil((G.react.end-now())/1000)):0,rh:G.react?G.react.h.map(x=>now()-x<2500):[false,false],left:Math.max(0,Math.ceil((G.end-now())/1000)),prog:progress(G),me:{id,tp:me.tp,x:me.x,y:me.y,tasks:me.tasks,done:me.done||[],em:me.em,voted:!!G.votes?.[id],cd:Math.max(0,Math.ceil((me.cd-now())/1000)),sab:Math.max(0,Math.ceil((G.sab-now())/1000))}};
+  const cameraFeed=G.phase==='play'&&me.alive&&me.role==='c'&&me.cctvUntil>now()&&!G.camerasUntil?[
+    {name:'Güvenlik',x:1600,y:220},{name:'Medikal',x:490,y:240},
+    {name:'Reaktör',x:1650,y:1030},{name:'Kargo',x:1900,y:1120}
+  ].map((cam,index)=>({index,name:cam.name,players:Object.entries(G.players).filter(([pid,q])=>q.alive&&Math.hypot(q.x-cam.x,q.y-cam.y)<260).map(([pid,q])=>({name:q.name,x:Math.round((q.x-cam.x+260)/520*100),y:Math.round((q.y-cam.y+260)/520*100),color:q.c}))})):null;
+  return {phase:G.phase,round:G.round,players,voiceLevels,cameraFeed,cctvRemaining:me.cctvUntil>now()?Math.ceil((me.cctvUntil-now())/1000):0,host:G.hostId===id,bodies:(G.bodies||[]).filter(b=>all||dist(me,b)<420),lights:G.lights,comms:!!G.comms,oxygen:Math.max(0,Math.ceil((G.oxygenEnd-now())/1000)),cameras:Math.max(0,Math.ceil((G.camerasUntil-now())/1000)),doors:Math.max(0,Math.ceil(((G.doorsUntil||0)-now())/1000)),roomOptions:{password:!!room.passwordHash,cfg:G.cfg},text:G.text,out:G.out,win:G.win,chat:G.chat,lobbyChat:G.phase==='lobby'?G.lobbyChat:undefined,cfg:G.cfg,tally:G.tally,rx:G.react?Math.max(0,Math.ceil((G.react.end-now())/1000)):0,rh:G.react?G.react.h.map(x=>now()-x<2500):[false,false],left:Math.max(0,Math.ceil((G.end-now())/1000)),prog:progress(G),me:{id,tp:me.tp,x:me.x,y:me.y,tasks:me.tasks,done:me.done||[],em:me.em,voted:!!G.votes?.[id],cd:Math.max(0,Math.ceil((me.cd-now())/1000)),sab:Math.max(0,Math.ceil((G.sab-now())/1000))}};
 }
 function dropPlayer(room,id) {
   const G=room.G; room.sockets.delete(id); const p=G.players[id]; if(!p)return;
@@ -230,27 +363,53 @@ function tick(room){
   if(G.phase==='play'){
     if(G.react&&G.react.h.every(x=>t-x<2500)){G.react=null;G.sab=t+40000;}
     G.win=winner(G)||(G.react&&t>G.react.end?'i':null)||(G.oxygenEnd&&t>G.oxygenEnd?'i':null);
-    if(G.win){G.phase='end';G.end=t+15000;G.react=null;for(const q of Object.values(G.players)){q.st.g++;if((G.win==='i')===(q.role==='i'))q.st.w++;}}
+    if(G.win){
+      G.phase='end';G.end=t+15000;G.react=null;G.matchFinishedAt=t;
+      for(const q of Object.values(G.players)){q.st.g++;if((G.win==='i')===(q.role==='i'))q.st.w++;}
+      G.resultAttemptAt=0;
+    }
   }
+  if(G.phase==='end'&&!G.resultRecordedAt&&!G.resultWritePending&&(!G.resultAttemptAt||t-G.resultAttemptAt>5000)){G.resultWritePending=true;G.resultAttemptAt=t;recordMatchResults(G).catch(e=>console.error('match result persist failed:',e.message)).finally(()=>{G.resultWritePending=false;});}
   // 6-7 state snapshots/sec are sufficient; rendering interpolates movement client-side.
   if(t-room.lastStateAt>=150){room.lastStateAt=t;room.acousticCache.clear();for(const [pid,s] of room.sockets){if(s.connected){const state=view(room,pid);if(state)s.emit('gameState',state);}}}
 }
+io.use(async (socket,next)=>{
+  const token=socket.handshake.auth?.token;
+  if(!token){socket.data.account=null;return next();}
+  const username=socketTokenUser(token);
+  if(!username)return next(new Error('account_auth_invalid'));
+  try {
+    const account=await store.get('account:'+username);
+    if(!account)return next(new Error('account_not_found'));
+    socket.data.account=username;
+    socket.data.accountProfile=account.profile||{};
+    next();
+  } catch (_) { next(new Error('account_service_unavailable')); }
+});
 io.on('connection',socket=>{
-  socket.data.lastActions=[];
+  if(socket.data.account) {
+    const previous=accountSockets.get(socket.data.account);
+    if(previous&&previous!==socket){previous.emit('account:replaced');previous.disconnect(true);}
+    accountSockets.set(socket.data.account,socket);
+  }
+  socket.data.lastActions=[];socket.data.packetTimes=[];
+  socket.use((packet,next)=>{const t=now(),a=socket.data.packetTimes.filter(x=>t-x<1000);if(a.length>=90)return next(new Error('rate_limited'));a.push(t);socket.data.packetTimes=a;next();});
   socket.on('joinRoom',(data={})=>{
     try{
-      const tj=now();if(tj-(socket.data.lastJoin||0)<800)return;socket.data.lastJoin=tj;
+      const tj=now();if(!redisRestoreReady)return socket.emit('roomError','Oda servisi hazırlanıyor, birkaç saniye sonra tekrar dene.');if(tj-(socket.data.lastJoin||0)<800)return;socket.data.lastJoin=tj;
       const name=cleanName(data.name),key=String(data.key||'').slice(0,80);
       if(!name||!key)return socket.emit('roomError','Ad ve cihaz anahtarı gerekli.');
       let room,code;
-      if(data.room){code=String(data.room).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);room=rooms.get(code);if(!room)return socket.emit('roomError','Oda bulunamadı veya sunucu yeniden başladı.');if(room.passwordHash&&!verifyRoomPassword(data.password||'',room.passwordHash))return socket.emit('roomError','Oda şifresi hatalı.');}
+      let validRoomInvite=false;
+      if(data.room){code=String(data.room).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);room=rooms.get(code);if(!room)return socket.emit('roomError','Oda bulunamadı veya sunucu yeniden başladı.');const inviteToken=String(data.inviteToken||'');const invitedAccount=inviteToken?room.inviteTokens.get(inviteToken):null;validRoomInvite=!!(socket.data.account&&invitedAccount?.username===socket.data.account&&invitedAccount.expiresAt>Date.now());const validPassword=!!(room.passwordHash&&verifyRoomPassword(data.password||'',room.passwordHash));if(room.passwordHash&&!validPassword&&!validRoomInvite)return socket.emit('roomError','Oda şifresi hatalı veya davet bağlantısı geçersiz.');if(room.G.cfg.privacy==='private'&&!room.passwordHash&&!validRoomInvite&&!room.owners.has(key))return socket.emit('roomError','Bu gizli odaya yalnızca arkadaş davetiyle katılabilirsin.');if(validRoomInvite)room.inviteTokens.delete(inviteToken);}
       else {const ip=socket.handshake.address,l=(createLog.get(ip)||[]).filter(x=>tj-x<60000);if(l.length>=5)return socket.emit('roomError','Çok fazla oda kurdun, biraz bekle.');l.push(tj);createLog.set(ip,l);code=makeCode();room=makeRoom(code);const o=data.roomOptions||{};room.G.cfg.maxPlayers=[4,6,8,10].includes(Number(o.maxPlayers))?Number(o.maxPlayers):10;room.G.cfg.privacy=o.privacy==='private'?'private':'public';if(o.password)room.passwordHash=hashRoomPassword(String(o.password).slice(0,32));}
       const G=room.G; if(room.banned.has(key))return socket.emit('roomError','Bu odadan çıkarıldın.');
       let id=room.owners.get(key);
-      if(!id){if(G.phase!=='lobby'||Object.keys(G.players).length>=(G.cfg.maxPlayers||10))return socket.emit('roomError','Oda dolu ya da oyun başladı.');id=G.hostId?`p${++G.pid}`:'h';room.owners.set(key,id);addPlayer(room,id,name,data.look);if(!G.hostId)G.hostId=id;}
+      if(!id){if(G.phase!=='lobby'||Object.keys(G.players).length>=(G.cfg.maxPlayers||10))return socket.emit('roomError','Oda dolu ya da oyun başladı.');id=G.hostId?`p${++G.pid}`:'h';room.owners.set(key,id);addPlayer(room,id,name,data.look);if(socket.data.account){G.players[id].account=socket.data.account;G.players[id].name=cleanName(socket.data.accountProfile?.displayName)||name;}if(!G.hostId)G.hostId=id;}
       else if(!G.players[id]){if(G.phase!=='lobby'||Object.keys(G.players).length>=(G.cfg.maxPlayers||10))return socket.emit('roomError','Odaya tekrar katılamadın.');addPlayer(room,id,name,data.look);}
+      if(socket.data.account){const player=G.players[id];if(player.account&&player.account!==socket.data.account)return socket.emit('roomError','Bu oyuncu oturumu başka bir hesaba bağlı.');player.account=socket.data.account;player.name=cleanName(socket.data.accountProfile?.displayName)||player.name;}
       const old=room.sockets.get(id);if(old&&old!==socket){old.emit('kicked');old.disconnect(true);}
-      if(G.players[id]){G.players[id].off=0;G.players[id].left=false;}room.sockets.set(id,socket);socket.data.roomCode=code;socket.data.playerId=id;socket.join(code);
+      if(G.players[id]){G.players[id].off=0;G.players[id].left=false;}room.sockets.set(id,socket);socket.data.roomCode=code;socket.data.playerId=id;socket.join(code);if(redisReady())redis.set(`ky:presence:${code}:${id}`,JSON.stringify({room:code,at:now()}),'EX',45).catch(()=>{});
       if(!G.hostId)G.hostId=id;
       socket.emit('joined',{id,code,isHost:G.hostId===id});
       const state=view(room,id);if(state)socket.emit('gameState',state);
@@ -319,6 +478,7 @@ io.on('connection',socket=>{
   });
   socket.on('resetGame',()=>{const room=rooms.get(socket.data.roomCode);if(room&&room.G.hostId===socket.data.playerId&&room.G.phase==='end')resetLobby(room);});
   socket.on('disconnect',()=>{
+    if(redisReady()&&socket.data.playerId)redis.del(`ky:presence:${socket.data.roomCode}:${socket.data.playerId}`).catch(()=>{});
     const room=rooms.get(socket.data.roomCode),id=socket.data.playerId;
     if(room&&id&&socket.data.voiceJoined){
       for(const [peerId,peerSocket] of room.sockets){
@@ -333,13 +493,13 @@ function broadcast(room){for(const [id,s] of room.sockets){if(s.connected){const
 // One shared scheduler avoids creating a separate 10 Hz timer for every room.
 setInterval(()=>{
   for(const [code,room] of rooms){
-    try{tick(room);}catch(err){console.error('Room tick failed:',code,err);}
-    if(!Object.keys(room.G.players).length&&room.lastEmpty&&now()-room.lastEmpty>30*60*1000)rooms.delete(code);
+    try{tick(room);for(const [token,invite] of room.inviteTokens)if(invite.expiresAt<Date.now())room.inviteTokens.delete(token);if(redisReady()){for(const [pid,ps] of room.sockets)if(ps.connected)redis.set(`ky:presence:${code}:${pid}`,JSON.stringify({room:code,at:now()}),'EX',45).catch(()=>{});if(now()-room.lastPersistAt>=1000&&!room.persisting){room.lastPersistAt=now();room.persisting=true;persistRoom(code,room).catch(e=>console.error('Room snapshot yazılamadı:',code,e.message)).finally(()=>{room.persisting=false;});}}}catch(err){console.error('Room tick failed:',code,err);}
+    if(!Object.keys(room.G.players).length&&room.lastEmpty&&now()-room.lastEmpty>30*60*1000){rooms.delete(code);if(redisReady())redis.del('ky:room:'+code).catch(()=>{});}
   }
   for(const [ip,l] of createLog)if(!l.some(x=>now()-x<60000))createLog.delete(ip);
   for(const [ip,l] of apiLog)if(!l.some(x=>now()-x<60000))apiLog.delete(ip);
   for(const [ip,l] of authLog)if(!l.some(x=>now()-x<60000))authLog.delete(ip);
 },100).unref();
 setInterval(()=>{for(const room of rooms.values())if(room.acousticCache.size>256)room.acousticCache.clear();},30000).unref();
-for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{io.close(()=>process.exit(0));setTimeout(()=>process.exit(0),3000).unref();});
+for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{if(redis)redis.quit().catch(()=>{});io.close(()=>process.exit(0));setTimeout(()=>process.exit(0),3000).unref();});
 server.listen(PORT,'0.0.0.0',()=>console.log(`Kör Yörünge backend listening on ${PORT}`));

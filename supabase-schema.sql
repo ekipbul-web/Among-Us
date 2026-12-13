@@ -1,4 +1,4 @@
--- Supabase SQL Editor'de bir kez çalıştırın. Service Role anahtarını sadece Render Environment'da saklayın.
+-- V2.4 compatibility migration. Existing ky_records accounts remain intact.
 create table if not exists public.ky_records (
   id text primary key,
   payload jsonb not null default '{}'::jsonb,
@@ -6,7 +6,9 @@ create table if not exists public.ky_records (
 );
 create index if not exists ky_records_updated_at_idx on public.ky_records(updated_at desc);
 alter table public.ky_records enable row level security;
--- İstemciye anon erişimi vermeyin. Backend yalnızca service_role anahtarıyla erişir.
+-- Keep this table inaccessible to anon/authenticated clients; backend uses server secret.
+revoke all on table public.ky_records from anon, authenticated;
+grant all on table public.ky_records to service_role;
 create or replace function public.ky_touch_updated_at() returns trigger language plpgsql as $$
 begin new.updated_at = now(); return new; end; $$;
 drop trigger if exists ky_records_touch on public.ky_records;

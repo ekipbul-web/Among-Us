@@ -1,20 +1,22 @@
 {
   "name": "kor-yorunge-backend",
-  "version": "2.3.0",
+  "version": "2.4.1",
   "private": true,
-  "description": "Kör Yörünge v2.3 multiplayer game with account storage, 15 astronaut suits, new tasks and sabotage systems",
+  "description": "Kör Yörünge v2.4.1 multiplayer game",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "test:load": "node test/load-smoke.js"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
     "express": "^4.21.2",
-    "socket.io": "^4.8.1"
+    "socket.io": "^4.8.1",
+    "ioredis": "^5.4.2"
   },
   "devDependencies": {
     "socket.io-client": "^4.8.1"
