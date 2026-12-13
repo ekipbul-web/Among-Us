@@ -7,8 +7,8 @@ const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
 const client = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 
-test('release metadata is v2.3.0', () => {
-  assert.equal(pkg.version, '2.3.0');
+test('release metadata is v2.4.1', () => {
+  assert.equal(pkg.version, '2.4.1');
 });
 
 test('server enforces four players before starting', () => {
@@ -66,4 +66,53 @@ test('new sabotage and mission minigames are present', () => {
 
 test('expanded station has four additional named rooms', () => {
   for (const name of ['Hava Kilidi','Gözlem Güvertesi','Biyoloji Serası','Kargo Ek Deposu']) { assert.match(server, new RegExp(name)); assert.match(client, new RegExp(name)); }
+});
+
+test('production requires a stable AUTH_SECRET and TURN config is environment driven', () => {
+  assert.match(server, /AUTH_SECRET.*NODE_ENV==='production'/);
+  assert.match(server, /api\/rtc-config/);
+  assert.match(server, /TURN_URL/);
+});
+
+test('client cannot submit authoritative XP or career stats', () => {
+  assert.match(server, /İstemci kaynaklı istatistik güncellemesi devre dışı/);
+  assert.doesNotMatch(client, /api\('\/api\/account\/stats'/);
+});
+
+test('Redis optional presence leases and modern Supabase secret key are supported', () => {
+  const storage = fs.readFileSync(path.join(root, 'storage.js'), 'utf8');
+  assert.match(server, /ky:presence:/);
+  assert.match(storage, /SUPABASE_SECRET_KEY/);
+  assert.match(storage, /SUPABASE_SERVICE_ROLE_KEY/);
+});
+
+test('account bearer token is bound to Socket.IO sessions', () => {
+  assert.match(server, /io\.use\(async \(socket,next\)/);
+  assert.match(server, /socketTokenUser/);
+  assert.match(server, /G\.players\[id\]\.account=socket\.data\.account/);
+});
+
+test('server persists authoritative match results with an idempotency ledger', () => {
+  assert.match(server, /matchId:crypto\.randomUUID\(\)/);
+  assert.match(server, /async function recordMatchResults/);
+  assert.match(server, /match:'?\+G\.matchId/);
+  assert.match(server, /resultRecordedAt/);
+});
+
+test('friend requests and persistent room invitations are implemented', () => {
+  assert.match(server, /api\/account\/friends\/requests/);
+  assert.match(server, /api\/account\/invites/);
+  assert.match(client, /data-room-invite/);
+});
+
+test('Redis room snapshots restore room state after process restart', () => {
+  assert.match(server, /async function persistRoom/);
+  assert.match(server, /async function restoreRedisRooms/);
+  assert.match(server, /ky:room:/);
+});
+
+test('CCTV feed is server-authorized and shown in the client HUD', () => {
+  assert.match(server, /m\.t==='cctv'/);
+  assert.match(server, /cameraFeed/);
+  assert.match(client, /cctvPanel/);
 });
