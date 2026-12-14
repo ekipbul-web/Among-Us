@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="tr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Kör Yörünge</title>
+<title>Kör Yörünge V2.8.0</title>
 <meta name="description" content="Uzay istasyonunda bir sabotajcı var. Çevrimiçi sosyal çıkarım oyunu: davet bağlantısıyla odaya katıl, görevleri tamamla, sabotajcıyı bul.">
 <meta name="theme-color" content="#060914">
 <meta property="og:type" content="website"><meta property="og:title" content="Kör Yörünge — Odaya davet edildin">
@@ -254,6 +254,12 @@ input[type=range]{padding:0;height:28px;accent-color:var(--brand);background:non
 #voiceStatus{font-size:11px;max-width:90px;white-space:normal;line-height:1.2;color:#dce6ff}
 #voiceAudio{display:none}
 @media(max-width:420px){#voiceDock{bottom:calc(env(safe-area-inset-bottom,0px) + 8px);gap:5px;padding:6px}#ptt{min-width:128px;height:46px;font-size:13px}#voiceStatus{max-width:68px;font-size:10px}.tkcode{font-size:32px}}
+
+body.ky-large{font-size:18px}
+body.ky-large button,body.ky-large input,body.ky-large select{font-size:1.08em}
+body.ky-contrast{--bg:#000;--ink:#fff;--mute:#e5e5e5;--dim:#c9c9c9;--line:#ffffff55;--line2:#ffffff99;--glass:#080808f5;--brand:#287dff;--brand2:#713cff}
+#tutorialStep{min-height:44px}
+.chip{display:inline-block;padding:4px 7px;border-radius:8px;background:#ffffff12;color:#dce6ff;font-size:11px}.colorblind .dot{outline:2px solid #fff;box-shadow:none}.colorblind #cv{filter:contrast(1.18) saturate(.8)}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -303,8 +309,9 @@ input[type=range]{padding:0;height:28px;accent-color:var(--brand);background:non
    <button class="tool" data-open="m-stats"><svg class="i"><use href="#i-chart"/></svg>İstatistik</button>
    <button class="tool" data-open="m-set"><svg class="i"><use href="#i-sliders"/></svg>Ayarlar</button>
    <button class="tool" data-open="m-how"><svg class="i"><use href="#i-help"/></svg>Nasıl oynanır</button>
+   <button class="tool" data-open="m-features">✧ Özellik merkezi</button>
   </div>
-  <div class="foot">4–10 oyuncu · Çevrimiçi · Yakınlık sesi · v2.4.1</div>
+  <div class="foot">4–10 oyuncu · Çevrimiçi · Yakınlık sesi · v2.7.0</div>
  </section>
 
  <!-- Oda kur -->
@@ -329,6 +336,8 @@ input[type=range]{padding:0;height:28px;accent-color:var(--brand);background:non
     <small class="help" id="privHelp">Açık odalar “Odaya katıl” ekranındaki listede görünür.</small></div>
    <div class="frow"><span class="lbl">Kapasite</span>
     <div class="seg" data-local="maxPlayers"><button data-v="4">4</button><button data-v="6">6</button><button data-v="8">8</button><button class="on" data-v="10">10</button></div></div>
+   <div class="frow"><span class="lbl">Harita</span><select id="createMap"><option value="orbital">Yörünge İstasyonu</option><option value="cryos">Kriyo Üssü</option><option value="nebula">Nebula Laboratuvarı</option></select><small class="help">Üç harita teması; hareket ve görev alanları aynı istasyon planını paylaşır.</small></div>
+   <div class="frow"><span class="lbl">Bot oyuncu</span><select id="createBots"><option value="0">Kapalı</option><option value="1">1 bot</option><option value="2">2 bot</option><option value="3">3 bot</option><option value="4">4 bot</option></select><small class="help">Botlar görev yapar, sabotajcıysa oyuncuları avlar ve toplantıda oy kullanır.</small></div>
    <div class="frow"><span class="lbl">Oda şifresi <em>(isteğe bağlı)</em></span>
     <div class="pw"><input id="newPass" type="password" maxlength="32" placeholder="Şifre koymak istersen yaz" autocomplete="new-password" enterkeyhint="go"><button type="button" class="eye" data-eye="newPass" aria-label="Şifreyi göster"><svg class="i"><use href="#i-eye"/></svg></button></div></div>
   </div>
@@ -375,7 +384,7 @@ input[type=range]{padding:0;height:28px;accent-color:var(--brand);background:non
   <div class="invbox"><div class="url" id="invUrl"></div><button class="ib" id="copyLink" aria-label="Bağlantıyı kopyala"><svg class="i"><use href="#i-copy"/></svg></button><button class="ib" id="share" aria-label="Paylaş"><svg class="i"><use href="#i-share"/></svg></button></div></div>
  <div class="lgrid">
   <div class="lcol">
-   <div class="card"><div class="chead"><h3>Oyuncular</h3><span class="chip" id="pcount"></span></div><div id="list"></div></div>
+   <div class="card"><div class="chead"><h3>Oyuncular</h3><span class="chip" id="pcount"></span><span class="chip" id="mapChip"></span></div><div id="list"></div></div>
    <div class="card"><div class="chead"><h3>Lobi sohbeti</h3></div><div id="lchat"></div><div class="crow"><input id="lci" maxlength="120" placeholder="Mesaj yaz…" autocomplete="off" enterkeyhint="send"><button class="ib" id="lcs" aria-label="Gönder"><svg class="i"><use href="#i-send"/></svg></button></div></div>
   </div>
   <div class="lcol">
@@ -399,13 +408,14 @@ input[type=range]{padding:0;height:28px;accent-color:var(--brand);background:non
 
 <!-- ================= OYUN SONU ================= -->
 <div class="s" id="end"><div class="shell" style="text-align:center">
- <h1 id="et"></h1><div class="esub" id="esub"></div><div id="es" style="margin-top:6px"></div>
+ <h1 id="et"></h1><div class="esub" id="esub"></div><div id="es" style="margin-top:6px"></div><div id="replayBox" class="help" style="margin-top:10px"></div>
  <button class="go" id="back">Yeni tur için lobiye dön</button><div class="waitbox" id="endwait">Kurucunun lobiye dönmesi bekleniyor…</div>
  <button class="ghost" id="leaveEnd"><svg class="i"><use href="#i-logout"/></svg>Odadan ayrıl</button>
 </div></div>
 
 <!-- ================= PENCERELER ================= -->
-<div class="modal" id="m-account"><div class="sheet"><div class="shead"><h3>Oyuncu hesabı</h3><button class="ib sm" data-close>✕</button></div><div id="accountState"><p class="help">Hesap doğrulaması veya e-posta gerekmez. Kullanıcı adı ve şifreyle hesap oluştur.</p><label class="lbl">Kullanıcı adı</label><input id="accUser" maxlength="18" autocomplete="username" placeholder="oyuncu_01"><label class="lbl">Şifre (en az 8 karakter)</label><input id="accPass" type="password" maxlength="128" autocomplete="new-password" placeholder="Şifren"><div class="btnrow"><button class="pri" id="accRegister">Hesap oluştur</button><button class="sec" id="accLogin">Giriş yap</button></div><small class="help" id="accMsg"></small></div><div id="accountLogged" hidden><p id="accWelcome"></p><div class="btnrow"><button class="sec" id="accSync">Verileri eşitle</button><button class="danger" id="accLogout">Çıkış yap</button></div><small class="help" id="storageNote"></small></div></div></div>
+<div class="modal" id="m-report"><div class="sheet"><div class="shead"><h3>Rapor gönder</h3><button class="ib sm" data-close>✕</button></div><label class="lbl">Kategori</label><select id="reportCategory"><option value="cheating">Hile</option><option value="harassment">Taciz</option><option value="inappropriate">Uygunsuz davranış</option><option value="bug">Hata bildirimi</option><option value="other">Diğer</option></select><label class="lbl">Oyuncu adı (isteğe bağlı)</label><input id="reportTarget" maxlength="32" placeholder="Oyuncu adı"><label class="lbl">Açıklama</label><textarea id="reportDetail" maxlength="500" rows="4" placeholder="Ne olduğunu açıkla..."></textarea><button class="pri" id="reportSend">Raporu gönder</button><small class="help" id="reportMsg"></small></div></div>
+<div class="modal" id="m-account"><div class="sheet"><div class="shead"><h3>Oyuncu hesabı</h3><button class="ib sm" data-close>✕</button></div><div id="accountState"><p class="help">Hesap doğrulaması veya e-posta gerekmez. Kullanıcı adı ve şifreyle hesap oluştur.</p><label class="lbl">Kullanıcı adı</label><input id="accUser" maxlength="18" autocomplete="username" placeholder="oyuncu_01"><label class="lbl">Şifre (en az 8 karakter)</label><input id="accPass" type="password" maxlength="128" autocomplete="new-password" placeholder="Şifren"><div class="btnrow"><button class="pri" id="accRegister">Hesap oluştur</button><button class="sec" id="accLogin">Giriş yap</button></div><small class="help" id="accMsg"></small></div><div id="accountLogged" hidden><p id="accWelcome"></p><div class="btnrow"><button class="sec" id="accSync">Verileri eşitle</button><button class="sec" id="accLeaderboard">Liderlik</button><button class="sec" id="accHistory">Maç geçmişi</button><button class="sec" id="accShop">Sezon mağazası</button><button class="sec" id="accAppeals">İtirazlarım</button><button class="danger" id="accLogout">Çıkış yap</button></div><div id="accountExtras" class="help" aria-live="polite"></div><small class="help" id="storageNote"></small></div></div></div>
 <div class="modal" id="m-wardrobe"><div class="sheet"><div class="shead"><h3>Karakter dolabı</h3><button class="ib sm" data-close>✕</button></div><p class="help">15 farklı uzay kıyafeti. Görünümün hesabına kaydedilir; giriş yapmadan bu cihazda tutulur.</p><div class="tiles" id="wardrobeGrid"></div><div class="btnrow"><button class="sec" id="wardrobeSave">Görünümü kaydet</button><button class="pri" data-close>Kullan</button></div></div></div>
 <div class="modal" id="m-friends"><div class="sheet"><div class="shead"><h3>Arkadaşlar</h3><button class="ib sm" data-close aria-label="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
  <div class="crow"><input id="friendName" maxlength="24" placeholder="Arkadaş adı" autocomplete="off"><button class="sec" id="addFriend">Ekle</button></div>
@@ -413,13 +423,39 @@ input[type=range]{padding:0;height:28px;accent-color:var(--brand);background:non
  <button class="pri" id="inviteFriends"><svg class="i"><use href="#i-copy"/></svg>Davet bağlantısını kopyala</button>
  <small class="help" id="friendsHint">Hesapla giriş yaparak arkadaşlık isteği gönder, gelen istekleri kabul et ve çevrimiçi arkadaşlarını odaya davet et.</small></div></div>
 <div class="modal" id="m-stats"><div class="sheet"><div class="shead"><h3>Kariyer istatistikleri</h3><button class="ib sm" data-close aria-label="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
- <div class="tiles" id="statsGrid"></div><button class="danger sm" id="statsReset">İstatistikleri sıfırla</button><small class="help">İstatistikler bu cihazın tarayıcı depolamasında tutulur.</small></div></div>
+ <div class="tiles" id="statsGrid"></div><button class="danger sm" id="statsReset">İstatistikleri sıfırla</button><small class="help">Cihaz istatistikleri ve sunucu hesabı istatistikleri farklı kaynaklardır.</small><button class="sec" id="reportOpen">Oyuncu / hata raporla</button></div></div>
 <div class="modal" id="m-set"><div class="sheet"><div class="shead"><h3>Ayarlar</h3><button class="ib sm" data-close aria-label="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
  <label class="trow"><span><b>Ses efektleri</b><small>Rol, sabotaj alarmı ve etkisizleştirme sesleri</small></span><span class="sw"><input type="checkbox" id="sSfx"><i></i></span></label>
  <div class="trow col"><span><b>Efekt ses seviyesi</b></span><input type="range" id="sVol" min="0" max="100" step="5"></div>
  <label class="trow"><span><b>Titreşim</b><small>Destekleyen cihazlarda</small></span><span class="sw"><input type="checkbox" id="sVib"><i></i></span></label>
+ <div class="trow col"><span><b>Uygulama dili / App language</b></span><select id="language"><option value="tr">Türkçe</option><option value="en">English</option></select></div>
+ <label class="trow"><span><b>Renk körlüğü paleti</b><small>Mavi / turuncu yüksek kontrast renkler</small></span><span class="sw"><input type="checkbox" id="sColorblind"><i></i></span></label>
  <small class="help">Sesli konuşma: telefonda mikrofon düğmesine basılı tut, bilgisayarda <b>V</b> tuşunu basılı tut. Yakındaki oyuncuları duyarsın.</small>
  <div id="setRoom" hidden><button class="danger" id="setLeave" style="width:100%"><svg class="i"><use href="#i-logout"/></svg>Odadan ayrıl</button></div></div></div>
+<div class="modal" id="m-features"><div class="sheet how">
+ <div class="shead"><h3>Özellik merkezi · v2.7.0</h3><button class="ib sm" data-close aria-label="Kapat">×</button></div>
+ <div class="card">
+  <b>Yeni oyuncu eğitimi</b>
+  <p class="help">Lobiye gir, görev noktalarına yaklaş ve ekrandaki etkileşim düğmesini kullan. Toplantıda oyuncuları dinleyip oylama yap. Sabotajcıysan dikkat çekmeden hareket et.</p>
+  <button class="pri" id="startTutorial">Eğitimi başlat</button>
+  <p class="help" id="tutorialStep" aria-live="polite">Eğitim adımları kısa açıklamalarla ilerler; canlı maça müdahale etmez.</p>
+  <div class="btnrow"><button class="sec sm" id="tutorialNext">Sonraki adım</button><button class="ghost sm" id="tutorialReset">Başa dön</button></div>
+ </div>
+ <div class="card">
+  <b>Uygulama ve çevrimdışı destek</b>
+  <p class="help" id="pwaState">Uygulama durumu kontrol ediliyor…</p>
+  <button class="sec" id="installPwa" disabled>Ana ekrana yükle</button>
+ </div>
+ <div class="card">
+  <b>Erişilebilirlik</b>
+  <label class="trow"><span><b>Büyük yazı</b><small>Arayüz metinlerini büyütür.</small></span><input type="checkbox" id="largeText"></label>
+  <label class="trow"><span><b>Yüksek kontrast</b><small>Renk ayrımını güçlendirir.</small></span><input type="checkbox" id="highContrast"></label>
+ </div>
+ <div class="card">
+  <b>Genişletilmiş içerik planı</b>
+  <p class="help">Doktor, Dedektif, Mühendis, Güvenlik ve Hacker rolleri; botlar; yeni haritalar; hayalet görevleri; sezon/mağaza; liderlik tablosu; maç tekrarları; moderasyon ve raporlama için sunucu, veri tabanı ve oyun dengesi entegrasyonu gerekir. Bu başlıklar bu pakette tamamlanmış özellik olarak gösterilmez.</p>
+ </div>
+ </div></div>
 <div class="modal" id="m-how"><div class="sheet how"><div class="shead"><h3>Nasıl oynanır?</h3><button class="ib sm" data-close aria-label="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
  <div><h4>Amaç</h4><p>İstasyonda gizlice sabotajcılar var. Mürettebat görevleri bitirip sabotajcıyı oylamayla atmaya, sabotajcılar ise herkesi etkisiz hale getirmeye çalışır.</p>
  <h4>Mürettebat</h4><ul><li>Haritadaki sarı görev noktalarına git, <b>Kullan</b> ile görevi yap.</li><li>Enkaz bulursan <b>Rapor et</b>; masadan <b>Toplantı</b> çağırabilirsin.</li></ul>
@@ -430,19 +466,23 @@ input[type=range]{padding:0;height:28px;accent-color:var(--brand);background:non
 <script>
 const $=i=>document.getElementById(i),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),P=(x,y)=>({x,y});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const COL=['#ef476f','#118ab2','#06d6a0','#ffd166','#9b5de5','#f77f00','#4cc9f0','#ff99c8','#a7c957','#e9ecef'];
-const ROOMS=[['Ana Kontrol',750,60,500,340],['Güvenlik',1450,120,300,240],['Medikal',350,120,280,240],['Motor',60,500,280,300],['Elektrik',450,900,320,280],['Depo',850,880,340,340],['Yönetim',1180,580,300,220],['Reaktör',1500,900,300,260],['Haberleşme',1700,500,260,300],['Laboratuvar',700,450,240,200],['Yaşam Alanları',1120,420,250,150],['Hava Kilidi',50,80,250,260],['Gözlem Güvertesi',1760,70,240,220],['Biyoloji Serası',50,1090,300,160],['Kargo Ek Deposu',1780,1050,220,170]];
-const HALLS=[[620,195,140,90],[1240,195,220,90],[440,350,90,290],[330,550,200,90],[150,790,90,300],[150,990,310,90],[955,390,90,500],[1040,640,150,90],[1600,350,90,300],[1600,560,110,90],[1710,790,80,120],[1470,620,150,90],[760,1000,100,90],[1180,1020,330,90],[900,520,100,80],[1040,500,110,90],[250,190,100,90],[1650,170,110,90],[150,1040,90,100],[1800,900,90,160]];
-const AREA=ROOMS.map(r=>r.slice(1)).concat(HALLS);
-// [x, y, görev türü]
-const SPOTS=[[800,100,0],[1700,160,1],[390,160,2],[100,540,1],[100,760,4],[730,940,5],[890,1180,6],[1440,620,7],[1760,1120,8],[1920,760,9],[900,180,0],[1580,180,3],[500,1080,2],[1800,600,4],[1120,900,5]];
+const COL=['#ef476f','#118ab2','#06d6a0','#ffd166','#9b5de5','#f77f00','#4cc9f0','#ff99c8','#a7c957','#e9ecef'];const BASE_COLORS=[...COL];if(localStorage.getItem('ky_cb')==='1')COL.splice(0,COL.length,'#0072B2','#E69F00','#009E73','#D55E00','#56B4E9','#CC79A7','#F0E442','#000000','#999999','#FFFFFF');
+
+const I18N={en:{'Doktor':'Doctor','Dedektif':'Detective','Mühendis':'Engineer','Güvenlik':'Security','Hacker':'Hacker','Yörünge İstasyonu':'Orbital Station','Kriyo Üssü':'Cryo Base','Nebula Laboratuvarı':'Nebula Laboratory','1/5 · Lobi: Oda kur veya arkadaşının davet koduyla katıl.':'1/5 · Lobby: Create a room or join with a friend’s invite code.','2/5 · Hareket: Ekrandaki yön kontrollerini kullanarak istasyonda dolaş.':'2/5 · Movement: Use the on-screen controls to move around the station.','3/5 · Görev: Haritadaki sarı işaretli noktaya yaklaş ve görev etkileşimini aç.':'3/5 · Tasks: Approach a yellow marker and interact with the task.','4/5 · Toplantı: Rapor veya acil toplantı sonrası konuşmaları dinle ve oyunu kullan.':'4/5 · Meeting: Discuss clues and vote after a report or emergency meeting.','5/5 · Takım hedefi: Mürettebat görevleri tamamlar; sabotajcı gizli kalmaya çalışır.':'5/5 · Team goal: Crew complete tasks while the impostor stays hidden.','Ana Kontrol':'Main Control','Güvenlik':'Security','Medikal':'Medical','Motor':'Engines','Elektrik':'Electrical','Depo':'Storage','Yönetim':'Administration','Reaktör':'Reactor','Haberleşme':'Communications','Laboratuvar':'Laboratory','Yaşam Alanları':'Crew Quarters','Hava Kilidi':'Airlock','Gözlem Güvertesi':'Observation Deck','Biyoloji Serası':'Bio Garden','Kargo Ek Deposu':'Cargo Bay','Kriyo Kontrol':'Cryo Control','Soğuk Depo':'Cold Storage','Biyobank':'Biobank','Basınç Odası':'Pressure Chamber','Enerji Çekirdeği':'Power Core','Numune Arşivi':'Specimen Archive','Komuta':'Command','Soğutma':'Cooling','İletişim':'Comms','Mürettebat':'Crew','Giriş Kilidi':'Entry Lock','Gözlem':'Observatory','Seracılık':'Greenhouse','Kargo':'Cargo','Merkez Kubbe':'Central Dome','Spektrometre':'Spectrometer','Biyosfer':'Biosphere','Plazma Odası':'Plasma Chamber','Güç Matrisi':'Power Matrix','Kristal Deposu':'Crystal Storage','Navigasyon':'Navigation','Veri Merkezi':'Data Center','Araştırma':'Research','Yaşam Kubbesi':'Habitat Dome','Teleskop':'Telescope','Alg Serası':'Algae Greenhouse','Maden':'Mine','Canlandır':'Revive','İz sür':'Track','Sistem darbesi':'System pulse','Pas geç':'Skip','Oylama':'Voting','Toplantı':'Meeting','Devre dışı kaldın!':'You were eliminated!','Rapor et':'Report','Etkisizleştir':'Eliminate','Havalandırma':'Vent','Işıkları kes':'Sabotage lights','Kapıları kilitle':'Lock doors','Oksijeni kes':'Sabotage oxygen','İletişimi kes':'Sabotage communications','Görevler':'Tasks','Maç sonu':'Match summary','Tekrar izlemek için hesapla giriş yap.':'Sign in to watch the replay.','Henüz kayıtlı maç yok.':'No saved matches yet.','Yeterli XP yok.':'Not enough XP.','Bu ürün zaten sende.':'You already own this item.','Oda bulunamadı veya sunucu yeniden başladı.':'Room not found or server restarted.','Oyuncu bekleniyor…':'Waiting for player…','Henüz mesaj yok. Selam ver!':'No messages yet. Say hello!','En az 4 oyuncu gerek':'At least 4 players required','Açık':'Open','İnceleniyor':'Under review','Çözüldü':'Resolved','Reddedildi':'Dismissed','İtiraz':'Appeal','Ceza':'Sanction','Kullanıcı adı':'Username','Açıklama':'Details','Kaydet':'Save','Yenile':'Refresh','Yükleniyor…':'Loading…','Kapat':'Close','İptal':'Cancel','Onayla':'Confirm','Gönder':'Submit','Geri':'Back','Devam et':'Continue','Başarılı':'Success','Hata':'Error','Bağlantı kesildi':'Disconnected','Yeniden bağlanılıyor':'Reconnecting','Oyundan ayrıl':'Leave game','Oyuncular':'Players','Kurucu':'Host','Kurucu ayarlar':'Host settings','Oda şifresi':'Room password','Kapasite':'Capacity','Görünürlük':'Visibility','Harita':'Map','Bot oyuncu':'Bot players','Ses efektleri':'Sound effects','Efekt ses seviyesi':'Effect volume','Renk körlüğü paleti':'Color-blind palette','Uygulama dili / App language':'App language','Maç tekrarını izle':'Watch match replay','Sezon mağazası':'Season shop','Liderlik':'Leaderboard','Maç geçmişi':'Match history','Kuşan':'Equip','Kozmetik kuşanıldı':'Cosmetic equipped','Ürün satın alındı':'Item purchased','Zafer':'Victory','Yenilgi':'Defeat','Sabotajcı':'Impostor','Görev yapıyordum':'I was doing tasks','Birlikte kalalım':'Stay together','Beni takip et':'Follow me','Şüpheli':'Suspicious','Ana Kontrol: Sensörü ayarla':'Main Control: Calibrate sensor','Güvenlik: Veri indir':'Security: Download data','Medikal: Kabloları bağla':'Medical: Connect wires','Motor: Veri indir':'Engines: Download data','Motor: Şifre gir':'Engines: Enter passcode','Elektrik: Güç hücresini sırala':'Electrical: Sort power cells','Depo: Yakıt valfini ayarla':'Storage: Adjust fuel valve','Laboratuvar: Numuneyi analiz et':'Laboratory: Analyze specimen','Haberleşme: Frekansı eşleştir':'Comms: Match frequency','Yaşam Alanları: Basıncı dengele':'Crew Quarters: Balance pressure','Ana Kontrol: Sensörü kalibre et':'Main Control: Calibrate sensor','Güvenlik: Güvenlik kaydını yükle':'Security: Upload security log','Elektrik: Güç hattını bağla':'Electrical: Connect power line','Haberleşme: Erişim kodunu doğrula':'Comms: Verify access code','Depo: Veri aktarımını tamamla':'Storage: Complete data transfer','Kör Yörünge':'Blind Orbit','Oda kur':'Create room','Odaya katıl':'Join room','Yeni oda aç, kodu arkadaşlarınla paylaş':'Create a room and share its code','Davet kodunu gir ya da açık odalara bak':'Enter an invite code or browse public rooms','Hesap':'Account','Karakter dolabı':'Wardrobe','Arkadaşlar':'Friends','İstatistik':'Statistics','Ayarlar':'Settings','Nasıl oynanır':'How to play','Özellik merkezi':'Feature hub','Oda şifresi':'Room password','Görünürlük':'Visibility','Kapasite':'Capacity','Harita':'Map','Bot oyuncu':'Bot players','Odayı kur':'Create room','Oyunu başlat':'Start game','Oyuncular':'Players','Ses efektleri':'Sound effects','Efekt ses seviyesi':'Sound volume','Titreşim':'Vibration','Renk körlüğü paleti':'Color-blind palette','Uygulama dili / App language':'App language','Mikrofon hazır değil':'Microphone not ready','Rapor gönder':'Submit report','Maç tekrarını izle':'Watch match replay','Kurucu ayarlar':'Host settings','Açık oda':'Public room','Gizli oda':'Private room','Şifre koymak istersen yaz':'Set an optional password','Kıyafet':'Outfit','Zafer':'Victory','Yenilgi':'Defeat','Mürettebat kazandı':'Crew won','Sabotajcılar kazandı':'Impostors won','Odadan ayrıl':'Leave room','Yeni tur için lobiye dön':'Return to lobby','Karakter dolabı':'Wardrobe','Sezon mağazası':'Season shop','Liderlik':'Leaderboard','Maç geçmişi':'Match history','Kuşan':'Equip','Ürün satın alındı':'Item purchased','Kozmetik kuşanıldı':'Cosmetic equipped','Görev':'Task','Şüpheli':'Suspicious','Beni takip et':'Follow me','Birlikte kalalım':'Stay together','Görev yapıyordum':'I was doing tasks'},tr:{}};
+function translateNode(n){if(!n||n.nodeType!==3)return;const lang=localStorage.getItem('ky_lang')||'tr',dict=I18N[lang]||{};if(!n.__trOriginal)n.__trOriginal=n.nodeValue;const raw=n.__trOriginal.trim();if(!raw)return;const lead=n.__trOriginal.match(/^\s*/)[0],tail=n.__trOriginal.match(/\s*$/)[0],next=lead+(lang==='tr'?raw:(dict[raw]||raw))+tail;if(n.nodeValue!==next)n.nodeValue=next;}
+function applyLanguage(root=document.body){document.documentElement.lang=localStorage.getItem('ky_lang')||'tr';if(typeof applyMapLayout==='function')applyMapLayout(activeMapLayout||'orbital');if(root.nodeType===3){translateNode(root);return;}const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode())translateNode(n);}
+const languageObserver=new MutationObserver(records=>records.forEach(r=>r.addedNodes.forEach(n=>applyLanguage(n))));languageObserver.observe(document.body,{childList:true,subtree:true});
+
+const MAP_LAYOUTS={"orbital":{"name":"Yörünge İstasyonu","rooms":[["Ana Kontrol",750,60,500,340],["Güvenlik",1450,120,300,240],["Medikal",350,120,280,240],["Motor",60,500,280,300],["Elektrik",450,900,320,280],["Depo",850,880,340,340],["Yönetim",1180,580,300,220],["Reaktör",1500,900,300,260],["Haberleşme",1700,500,260,300],["Laboratuvar",700,450,240,200],["Yaşam Alanları",1120,420,250,150],["Hava Kilidi",50,80,250,260],["Gözlem Güvertesi",1760,70,240,220],["Biyoloji Serası",50,1090,300,160],["Kargo Ek Deposu",1780,1050,220,170]],"halls":[[620,195,140,90],[1240,195,220,90],[440,350,90,290],[330,550,200,90],[150,790,90,300],[150,990,310,90],[955,390,90,500],[1040,640,150,90],[1600,350,90,300],[1600,560,110,90],[1710,790,80,120],[1470,620,150,90],[760,1000,100,90],[1180,1020,330,90],[900,520,100,80],[1040,500,110,90],[250,190,100,90],[1650,170,110,90],[150,1040,90,100],[1800,900,90,160]],"spots":[[800,100,0],[1700,160,1],[390,160,2],[100,540,1],[100,760,4],[730,940,5],[890,1180,6],[1440,620,7],[1760,1120,8],[1920,760,9],[900,180,0],[1580,180,3],[500,1080,2],[1800,600,4],[1120,900,5]],"vents":[[400,320],[500,940],[1500,320],[1910,550],[1220,620]],"table":[1000,230],"panel":[500,1140]},"cryos":{"name":"Kriyo Üssü","rooms":[["Kriyo Kontrol",780,70,420,250],["Soğuk Depo",1450,80,400,300],["Biyobank",250,90,350,250],["Basınç Odası",70,470,300,360],["Enerji Çekirdeği",430,930,400,270],["Numune Arşivi",900,950,380,260],["Komuta",1250,520,350,260],["Soğutma",1600,850,400,300],["İletişim",1650,430,330,260],["Laboratuvar",650,390,320,250],["Mürettebat",1120,330,300,160],["Giriş Kilidi",40,70,180,280],["Gözlem",1800,70,250,250],["Seracılık",40,1050,320,200],["Kargo",1780,1080,260,180]],"halls":[[950,200,110,1000],[150,580,1800,110],[200,1000,1500,100],[600,170,180,100],[1200,170,250,100],[400,330,100,330],[300,600,200,100],[150,830,100,220],[250,1000,200,100],[950,330,100,600],[1080,600,170,100],[1550,330,100,420],[1600,650,200,100],[1750,760,100,150],[1450,700,150,100],[700,900,120,100],[1250,1030,350,100],[850,520,100,100],[1050,480,120,100],[220,170,120,100],[1700,170,120,100],[150,1000,100,120],[1800,920,100,160]],"spots":[[850,110,0],[1650,120,1],[350,130,2],[110,560,1],[110,760,4],[700,1000,5],[1050,1150,6],[1400,600,7],[1900,1150,8],[1850,600,9],[950,180,0],[1600,180,3],[520,1100,2],[1850,520,4],[1100,1000,5]],"vents":[[400,300],[500,970],[1500,300],[1900,500],[1300,700]],"table":[1000,230],"panel":[500,1140]},"nebula":{"name":"Nebula Laboratuvarı","rooms":[["Merkez Kubbe",800,430,500,420],["Spektrometre",1450,80,360,260],["Biyosfer",120,80,360,280],["Plazma Odası",70,520,320,300],["Güç Matrisi",420,960,380,250],["Kristal Deposu",900,980,400,250],["Navigasyon",1300,570,350,250],["Reaktör",1700,900,330,280],["Veri Merkezi",1660,420,360,280],["Araştırma",520,160,300,230],["Yaşam Kubbesi",1120,180,280,180],["Hava Kilidi",30,80,200,250],["Teleskop",1840,70,220,240],["Alg Serası",40,1080,330,170],["Maden",1780,1080,270,180]],"halls":[[950,200,110,1000],[150,580,1800,110],[200,1000,1500,100],[1000,180,850,110],[560,170,220,100],[1200,170,250,100],[400,320,100,320],[320,570,200,100],[150,820,100,260],[240,1020,200,100],[760,350,100,120],[900,850,100,140],[1250,500,100,100],[1500,650,200,100],[1700,700,100,200],[1450,820,150,100],[700,900,100,100],[1250,1080,350,100],[800,520,100,100],[1100,520,100,100],[220,180,100,100],[1750,180,100,100],[150,1030,100,100],[1850,900,100,180]],"spots":[[900,500,0],[1600,150,1],[300,150,2],[120,600,1],[120,760,4],[600,1050,5],[1100,1150,6],[1450,650,7],[1900,1150,8],[1900,650,9],[1000,700,0],[1750,500,3],[550,1100,2],[1850,550,4],[1100,1000,5]],"vents":[[400,300],[500,1000],[1550,300],[1900,500],[1300,750]],"table":[1050,650],"panel":[500,1130]}};
+let ROOMS=MAP_LAYOUTS.orbital.rooms,HALLS=MAP_LAYOUTS.orbital.halls,AREA=ROOMS.map(r=>r.slice(1)).concat(HALLS),SPOTS=MAP_LAYOUTS.orbital.spots,VENTS=MAP_LAYOUTS.orbital.vents.map(([x,y])=>P(x,y)),TABLE=P(...MAP_LAYOUTS.orbital.table),PANEL=P(...MAP_LAYOUTS.orbital.panel);
+let activeMapLayout='orbital';
+function applyMapLayout(id){const m=MAP_LAYOUTS[id]||MAP_LAYOUTS.orbital;activeMapLayout=id;ROOMS=m.rooms.map(r=>[localStorage.getItem('ky_lang')==='en'?(I18N.en[r[0]]||r[0]):r[0],...r.slice(1)]);HALLS=m.halls;AREA=ROOMS.map(r=>r.slice(1)).concat(HALLS);SPOTS=m.spots;VENTS=m.vents.map(([x,y])=>P(x,y));TABLE=P(...m.table);PANEL=P(...m.panel);}
+// [x, y, task type] and map-specific task points are shared with the server.
 const TN=['Ana Kontrol: Sensörü ayarla','Güvenlik: Veri indir','Medikal: Kabloları bağla','Motor: Veri indir','Motor: Şifre gir','Elektrik: Güç hücresini sırala','Depo: Yakıt valfini ayarla','Laboratuvar: Numuneyi analiz et','Haberleşme: Frekansı eşleştir','Yaşam Alanları: Basıncı dengele','Ana Kontrol: Sensörü kalibre et','Güvenlik: Güvenlik kaydını yükle','Elektrik: Güç hattını bağla','Haberleşme: Erişim kodunu doğrula','Depo: Veri aktarımını tamamla'];
-const VENTS=[P(400,320),P(500,940),P(1500,320),P(1910,550),P(1220,620)],LINK=[1,0,3,4,2];
-const TABLE=P(1000,230),PANEL=P(500,1140);
+const LINK=[1,0,3,4,2];
 const inA=(x,y)=>AREA.some(r=>x>=r[0]&&y>=r[1]&&x<=r[0]+r[2]&&y<=r[1]+r[3]);
 const walk=(x,y)=>[-11,11].every(a=>[-11,11].every(b=>inA(x+a,y+b)));
 const walkPath=(a,b)=>{const d=dist(a,b),steps=Math.max(1,Math.ceil(d/10));for(let i=1;i<=steps;i++){const t=i/steps;if(!walk(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t))return false;}return true;};
-
 const ic=n=>`<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 let pendingAccountInviteToken='',host=false,socket=null,code='',myId='',G,V={phase:'none',players:{}};
 let joined=false,activePass='',pendingOpts=null,joiningName='',inviteInfo=null,checkSeq=0,curView='menu',busy=false;
@@ -509,10 +549,10 @@ $('statsReset').onclick=()=>askConfirm('İstatistikler sıfırlansın mı?','Bu 
 let countedRound=0;
 
 /* ---- Ayarlar ---- */
-function drawSettings(){$('sSfx').checked=!!S.sfx;$('sVol').value=S.vol;$('sVib').checked=!!S.vib;$('setRoom').hidden=!joined}
+function drawSettings(){$('sSfx').checked=!!S.sfx;$('sVol').value=S.vol;$('sVib').checked=!!S.vib;$('setRoom').hidden=!joined;$('sColorblind').checked=localStorage.getItem('ky_cb')==='1';document.body.classList.toggle('colorblind',$('sColorblind').checked);$('language').value=localStorage.getItem('ky_lang')||'tr';applyLanguage()}
 $('sSfx').onchange=e=>{S.sfx=e.target.checked;muted=!S.sfx;setSoundMute();$('mu').textContent=muted?'🔇':'🔊';saveS();if(!muted&&V.phase==='play'&&V.rx>0)playSound('sabotage');if(muted)stopSound('sabotage')};
 $('sVol').oninput=e=>{S.vol=+e.target.value;saveS()};$('sVol').onchange=()=>beep(660,.12);
-$('sVib').onchange=e=>{S.vib=e.target.checked;saveS();if(S.vib)vib(40)};
+$('sVib').onchange=e=>{S.vib=e.target.checked;saveS();if(S.vib)vib(40)};$('sColorblind').onchange=e=>{localStorage.setItem('ky_cb',e.target.checked?'1':'0');document.body.classList.toggle('colorblind',e.target.checked);COL.splice(0,COL.length,...(e.target.checked?['#0072B2','#E69F00','#009E73','#D55E00','#56B4E9','#CC79A7','#F0E442','#000000','#999999','#FFFFFF']:BASE_COLORS));};$('language').onchange=e=>{localStorage.setItem('ky_lang',e.target.value);applyLanguage()};
 $('setLeave').onclick=()=>{closeM();confirmLeave()};
 $('gb').onclick=()=>openM('m-set');
 
@@ -582,7 +622,7 @@ $('goJoin').onclick=()=>showView('join');
 
 /* ---- Bağlanma ---- */
 function startConnect(n,o){joiningName=n;activePass=o.password||'';pendingOpts=o.opts;lsSet('nm',n);setErr('');setBusy(true);connect()}
-$('doCreate').onclick=()=>{const n=getName();if(!n||busy)return;room='';try{history.replaceState(null,'',location.pathname)}catch(e){}const pw=$('newPass').value;startConnect(n,{password:pw,opts:{privacy:segVal('privacy'),maxPlayers:+segVal('maxPlayers'),password:pw}})};
+$('doCreate').onclick=()=>{const n=getName();if(!n||busy)return;room='';try{history.replaceState(null,'',location.pathname)}catch(e){}const pw=$('newPass').value;startConnect(n,{password:pw,opts:{privacy:segVal('privacy'),maxPlayers:+segVal('maxPlayers'),password:pw,mapId:$('createMap').value,bots:+$('createBots').value}})};
 $('doJoin').onclick=()=>{if(!inviteInfo||busy)return;const n=getName();if(!n)return;const pw=$('joinPass').value;if(inviteInfo.passwordRequired&&!pw){setErr('Bu oda şifreli. Oda şifresini gir.');$('joinPass').focus();return}room=inviteInfo.code;startConnect(n,{password:pw})};
 [['nm',()=>curView==='create'?$('doCreate').click():curView==='invite'?(inviteInfo&&inviteInfo.passwordRequired?$('joinPass').focus():$('doJoin').click()):0],['newPass',()=>$('doCreate').click()],['joinPass',()=>$('doJoin').click()]].forEach(([id,fn])=>$(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();fn()}}));
 function cancelConnect(){if(socket&&!joined){try{socket.removeAllListeners();socket.disconnect()}catch(e){}socket=null}setBusy(false)}
@@ -648,7 +688,7 @@ $('list').onclick=e=>{
  if(b.dataset.act==='kick')askConfirm(p.name+' odadan çıkarılsın mı?','Çıkarılan oyuncu bu odaya bir daha giremez.','Çıkar',()=>socket?.emit('kick',k));
  else askConfirm('Kurucuyu devret','Oda kurucusu '+p.name+' olacak. Ayarlar ve oyunu başlatma yetkisi ona geçer.','Devret',()=>socket?.emit('transferHost',k));
 };
-const CFG=[['imp','Sabotajcı sayısı',[[0,'Oto'],[1,'1'],[2,'2']]],['cd','Etkisizleştirme beklemesi',[[15,'15 sn'],[25,'25 sn'],[40,'40 sn']]],['meet','Toplantı süresi',[[30,'30 sn'],[60,'60 sn'],[90,'90 sn']]],['spd','Oyuncu hızı',[[0.8,'×0.8'],[1,'×1'],[1.25,'×1.25']]],['taskCount','Görev sayısı',[[4,'4'],[5,'5'],[6,'6']]],['maxPlayers','Kapasite',[[4,'4'],[6,'6'],[8,'8'],[10,'10']]],['privacy','Oda görünürlüğü',[['public','Açık'],['private','Gizli']]]];
+const CFG=[['imp','Sabotajcı sayısı',[[0,'Oto'],[1,'1'],[2,'2']]],['cd','Etkisizleştirme beklemesi',[[15,'15 sn'],[25,'25 sn'],[40,'40 sn']]],['meet','Toplantı süresi',[[30,'30 sn'],[60,'60 sn'],[90,'90 sn']]],['spd','Oyuncu hızı',[[0.8,'×0.8'],[1,'×1'],[1.25,'×1.25']]],['taskCount','Görev sayısı',[[4,'4'],[5,'5'],[6,'6']]],['maxPlayers','Kapasite',[[4,'4'],[6,'6'],[8,'8'],[10,'10']]],['privacy','Oda görünürlüğü',[['public','Açık'],['private','Gizli']]],['mapId','Harita',[['orbital','Yörünge'],['cryos','Kriyo'],['nebula','Nebula']]],['bots','Bot sayısı',[[0,'0'],[1,'1'],[2,'2'],[3,'3'],[4,'4']]]];
 $('cfgbox').onclick=e=>{const b=e.target.closest('button[data-v]');if(!b||!host||b.disabled)return;const k=b.parentElement.dataset.k,def=CFG.find(d=>d[0]===k),opt=def&&def[2].find(o=>String(o[0])===b.dataset.v);if(!opt)return;const c=Object.assign({},V.cfg);c[k]=opt[0];socket?.emit('settings',c)};
 $('pwSave').onclick=()=>{const pw=$('roomPw').value.trim();if(!pw)return toast('Önce yeni bir şifre yaz');socket?.emit('settings',Object.assign({},V.cfg,{password:pw}));$('roomPw').value='';toast('Oda şifresi güncellendi')};
 $('pwClear').onclick=()=>{socket?.emit('settings',Object.assign({},V.cfg,{password:''}));$('roomPw').value='';toast('Oda şifresi kaldırıldı')};
@@ -758,7 +798,7 @@ const set=(id,h)=>{if(html[id]!==h)$(id).innerHTML=html[id]=h};
 function toast(t){const e=$('toast');e.textContent=t;e.className='';void e.offsetWidth;e.className='on'}
 function beep(f,d=.2){if(!ac||muted)return;const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.08*(S.vol/80);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}
 addEventListener('pointerdown',()=>{try{const AC=window.AudioContext||window.webkitAudioContext;if(AC)ac=ac||new AC();if(ac&&ac.state==='suspended')ac.resume()}catch(e){}});
-function onEv(k){fx({dead:'#ff2d55',kill:'#ff2d55',dark:'#000',vent:'#9aa',alarm:'#ff9f1c'}[k]);
+function onEv(k){if(k==='scan-suspect')toast('🔎 Tarama: şüpheli enerji izi bulundu!');if(k==='scan-clear')toast('🔎 Tarama: temiz enerji izi.');fx({dead:'#ff2d55',kill:'#ff2d55',dark:'#000',vent:'#9aa',alarm:'#ff9f1c'}[k]);
  if(k==='dead'){shake=1;toast('Devre dışı kaldın!');playSound('kill');beep(90,.6);burst(me.x,me.y,'#ef476f',34,220,1);vib([200,80,200])}
  if(k==='kill'){shake=.5;playSound('kill');beep(180);burst(me.x,me.y,'#ef476f',20,160);vib(80)}
  if(k==='vent'){puff=1;beep(500,.1);burst(me.x,me.y,'#cfd8e8',18,120)}
@@ -769,7 +809,7 @@ function setScroll(id,h){if(html[id]===h)return;const el=$(id),stick=el.scrollTo
 function renderLobby(s,list,m){
  const cf=s.cfg||{},max=cf.maxPlayers||10,n=list.length,hasPw=!!(s.roomOptions&&s.roomOptions.password);
  $('code').textContent=code;$('invUrl').textContent=inviteUrl();
- $('pcount').innerHTML=ic('users')+n+'/'+max;
+ $('pcount').innerHTML=ic('users')+n+'/'+max; $('mapChip').textContent=({orbital:'Yörünge İstasyonu',cryos:'Kriyo Üssü',nebula:'Nebula Laboratuvarı'})[cf.mapId||'orbital']+' · '+(cf.bots||0)+' bot';
  $('lockChip').hidden=!hasPw;
  $('visChip').innerHTML=ic(cf.privacy==='private'?'lock':'globe')+(cf.privacy==='private'?'Gizli oda':'Açık oda');
  const slots=Math.min(max-n,2);
@@ -780,15 +820,16 @@ function renderLobby(s,list,m){
  setScroll('lchat',(s.lobbyChat&&s.lobbyChat.length)?s.lobbyChat.map(c=>`<div class="cm"><b style="color:${COL[c.c]}">${esc(c.n)}</b>${esc(c.m)}</div>`).join(''):'<div class="empty">Henüz mesaj yok. Selam ver!</div>');
  const hostP=list.find(([k,p])=>p.host);
  $('start').hidden=!host;$('wt').hidden=host;$('wt').textContent=hostP?`${hostP[1].name} oyunu başlatınca oyun başlayacak…`:'Kurucunun oyunu başlatması bekleniyor…';
- $('start').disabled=n<4;$('startT').textContent=n<4?`En az 4 oyuncu gerek (${n}/4)`:'Oyunu başlat';
+ $('start').disabled=n+(cf.bots||0)<4;$('startT').textContent=n+(cf.bots||0)<4?`En az 4 oyuncu gerek (${n}+${cf.bots||0} bot)`:'Oyunu başlat';
 }
 function onView(s){
+ applyMapLayout(s.mapId||s.cfg?.mapId||'orbital');
  if(!s.cameraFeed)$('cctvPanel').hidden=true;
  const old=V;V=s;V.cfg=s.cfg;host=!!s.host;const m=s.players[s.me.id];
  if(s.phase!=='play'||!s.rx){stopSound('sabotage');reactorBeepAt=0;}
  else if(s.rx>0&&!(old.rx>0))playSound('sabotage');
 
- applyProximityAudio(s);
+ applyProximityAudio(s);$('cv').style.filter=s.mapId==='cryos'?'hue-rotate(145deg) saturate(.72)':s.mapId==='nebula'?'hue-rotate(245deg) saturate(1.25)':'none';
  if(s.phase==='play'&&old.phase==='play'&&old.bodies&&s.bodies.length>old.bodies.length){const b=s.bodies[s.bodies.length-1];burst(b.x,b.y,COL[b.c],24,160)}
  if(s.me.tp!==tp||dist(me,s.me)>180){tp=s.me.tp;me=P(s.me.x,s.me.y)}
  if(s.phase!==old.phase){task=null;screen(s.phase==='play'?'':s.phase);if(s.phase==='meet')beep(700,.4);
@@ -802,7 +843,7 @@ function onView(s){
   $('mt').textContent=s.text||'Toplantı';$('mtime').textContent=s.left+' sn';$('mbi').style.width=Math.min(100,s.left/((s.cfg&&s.cfg.meet)||60)*100)+'%';
   const off=!m.alive||s.me.voted?'disabled':'';
   set('votes',list.map(([k,p])=>`<button class="v" data-v="${esc(k)}" ${p.alive?off:'disabled'}><span><i class="dot" style="background:${COL[p.c]};color:${COL[p.c]}"></i>${esc(p.name)}${p.alive?'':' ☠'}</span><span class="vm">${p.voted?'✔ oy verdi':''}</span></button>`).join('')+`<button class="sec skip" data-v="skip" ${off}>Pas geç</button>`);
-  setScroll('chat',(s.chat||[]).map(c=>`<div class="cm"><b style="color:${COL[c.c]}">${esc(c.n)}:</b> ${esc(c.m)}</div>`).join(''));$('cs').disabled=!m.alive;$('ci').disabled=!m.alive}
+  setScroll('chat',(s.chat||[]).map(c=>`<div class="cm"><b style="color:${COL[c.c]}">${esc(c.n)}:</b> ${esc(c.m)}</div>`).join('')+`<div class="btnrow">${['Şüpheli','Görev yapıyordum','Birlikte kalalım','Beni takip et'].map((q,i)=>`<button class="sec sm" data-qchat="${i}">${q}</button>`).join('')}</div>`);$('cs').disabled=!m.alive;$('ci').disabled=!m.alive}
  if(s.phase==='res')set('rt',esc(s.text)+(s.tally&&s.tally.length?'<div class="tally">'+s.tally.map(t=>esc(t[0])+': '+t[1]).join(' • ')+'</div>':''));
  if(s.phase==='end'){
   const won=m.imp===(s.win==='i');
@@ -811,21 +852,22 @@ function onView(s){
   $('esub').textContent=s.win==='i'?'Sabotajcılar kazandı':'Mürettebat kazandı';
   const rows=[...list].sort((a,b)=>(+b[1].imp)-(+a[1].imp)||a[1].name.localeCompare(b[1].name));
   set('es',rows.map(([k,p])=>`<div class="erow"><i class="dot" style="background:${COL[p.c]};color:${COL[p.c]}"></i><span class="en">${esc(p.name)}${k===s.me.id?' <em>(sen)</em>':''}</span><span class="tag ${p.imp?'imp':'crew'}">${p.imp?'Sabotajcı':'Mürettebat'}</span><small>🏆${p.st.w}/${p.st.g} ⚡${p.st.k} ✔${p.st.t}</small></div>`).join(''));
-  $('back').hidden=!host;$('endwait').hidden=host}
+  $('back').hidden=!host;$('endwait').hidden=host;if($('replayBox').dataset.matchId!==String(s.matchId||'')){$('replayBox').dataset.matchId=String(s.matchId||'');$('replayBox').innerHTML=accountToken&&s.matchId?`<button class="sec sm" data-replay="${esc(s.matchId)}">▶ Maç tekrarını izle</button><div id="replayPlayer"></div><canvas id="replayCanvas" width="600" height="390" style="width:100%;max-width:600px;border:1px solid #ffffff30;border-radius:12px;background:#11152d;margin-top:8px"></canvas>`:'Tekrar izlemek için hesapla giriş yap.'}}
  if(s.phase==='play')hud(m);
 }
+$('replayBox').onclick=async e=>{const b=e.target.closest('[data-replay]');if(!b)return;const out=$('replayPlayer');out.textContent='Tekrar yükleniyor…';try{const d=await api('/api/account/replays/'+encodeURIComponent(b.dataset.replay));const f=d.replay.frames||[];let i=0;if(window.kyReplayTimer)clearInterval(window.kyReplayTimer);const canvas=$('replayCanvas'),ctx=canvas.getContext('2d');const draw=()=>{if(i>=f.length){clearInterval(window.kyReplayTimer);out.textContent='Tekrar tamamlandı · '+f.length+' kare';return;}const q=f[i++];ctx.clearRect(0,0,600,390);ctx.fillStyle='#171b3a';ctx.fillRect(0,0,600,390);ctx.strokeStyle='#6576aa';ctx.lineWidth=2;ctx.strokeRect(15,15,570,360);for(const p of q.players){const x=20+p.x/2000*560,y=20+p.y/1300*350;ctx.fillStyle=p.alive?(p.role==='i'?'#ff5d73':'#62d6b0'):'#69738d';ctx.beginPath();ctx.arc(x,y,7,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';ctx.font='11px system-ui';ctx.fillText(p.name,x+9,y+4)}out.textContent=`${Math.floor(q.at/1000)} sn / ${Math.floor((f[f.length-1]?.at||0)/1000)} sn · `+q.players.map(p=>`${p.name}: ${p.alive?'hayatta':'elendi'} (${p.done} görev)`).join(' · ');};draw();window.kyReplayTimer=setInterval(draw,450);}catch(err){out.textContent=err.message}};
 $('votes').onclick=e=>{const b=e.target.closest('button');if(b)send({t:'vote',v:b.dataset.v})};
-$('cs').onclick=()=>{const t=$('ci').value.trim();if(t){send({t:'chat',m:t});$('ci').value=''}};
+$('cs').onclick=()=>{const t=$('ci').value.trim();if(t){send({t:'chat',m:t});$('ci').value=''}};$('chat')?.addEventListener('click',e=>{const b=e.target.closest('[data-qchat]');if(!b||!V.me?.id)return;const lines=['Şüpheli görüyorum.','Görev yapıyordum.','Birlikte kalalım.','Beni takip et.'];if(V.phase==='meet'&&V.players[V.me.id]?.alive)send({t:'chat',m:lines[+b.dataset.qchat]||'Merhaba'});});
 const nearTask=()=>V.me.tasks.find(i=>!V.me.done.includes(i)&&dist(me,P(SPOTS[i][0],SPOTS[i][1]))<70);
-const EMO=['👋','❓','🚨','👀','👍','😂'],RP=[P(150,650),P(1830,650)];
+const EMO=['👋','❓','🚨','👀','👍','😂','💀','❤️','🤔','🎉','⏳','🧭'],RP=[P(150,650),P(1830,650)];
 $('emo').innerHTML=EMO.map((e,i)=>`<button data-e="${i}">${e}</button>`).join('');$('eb').onclick=()=>$('emo').hidden=!$('emo').hidden;$('emo').onclick=e=>{const k=e.target.dataset.e;if(k!=null){send({t:'emo',k:+k});$('emo').hidden=true}};
-const B={use:'✋ Kullan',report:'📢 Rapor et',em:'🚨 Toplantı',kill:'⚡ Etkisizleştir',vent:'🕳️ Havalandırma',sab:'💡 Işıkları kes',sab2:'☢️ Reaktör',comms:'📡 İletişimi kes',doors:'🚪 Kapıları kilitle',oxygen:'🫁 Oksijeni kes',cameras:'📷 Kameraları kes',rfix:'🔧 Reaktörü tut',cctv:'📹 CCTV izle'};
+const B={use:'✋ Kullan',report:'📢 Rapor et',em:'🚨 Toplantı',kill:'⚡ Etkisizleştir',vent:'🕳️ Havalandırma',sab:'💡 Işıkları kes',sab2:'☢️ Reaktör',comms:'📡 İletişimi kes',doors:'🚪 Kapıları kilitle',oxygen:'🫁 Oksijeni kes',cameras:'📷 Kameraları kes',rfix:'🔧 Reaktörü tut',cctv:'📹 CCTV izle',doctorRevive:'💉 Canlandır',detectiveScan:'🔎 İz sür',hackerPulse:'💻 Sistem darbesi'};
 $('btns').innerHTML=Object.entries(B).map(([k,v])=>`<button data-a="${k}">${v}</button>`).join('');
 function hud(m){
  const s=V.me,al=m.alive;
- const on={use:nearTask()!==undefined||al&&(V.lights||V.comms||V.doors||V.oxygen)&&dist(me,PANEL)<80||al&&V.cameras&&dist(me,P(1500,220))<110,report:al&&V.bodies.some(b=>dist(me,b)<95),em:al&&s.em&&!V.lights&&!V.rx&&dist(me,TABLE)<95,
-  kill:al&&!s.cd&&Object.entries(V.players).some(([k,p])=>k!==s.id&&p.alive&&!p.imp&&p.x!=null&&dist(me,p)<75),vent:al&&VENTS.some(v=>dist(me,v)<55),sab:al&&!V.lights&&!V.rx&&!s.sab,sab2:al&&!V.lights&&!V.rx&&!s.sab,rfix:al&&V.rx>0&&RP.some(p=>dist(me,p)<85),comms:al&&!V.comms&&!V.lights&&!V.rx&&!s.sab,doors:al&&!V.doors&&!V.lights&&!V.rx&&!s.sab,oxygen:al&&!V.oxygen&&!V.lights&&!V.rx&&!s.sab,cameras:al&&!V.cameras&&!V.lights&&!V.rx&&!s.sab,cctv:al&&!m.imp&&!V.cameras&&dist(me,P(1500,220))<100};
- for(const b of $('btns').children){const k=b.dataset.a;b.disabled=!on[k];b.hidden=(!m.imp&&['kill','vent','sab','sab2','comms','doors','oxygen','cameras'].includes(k))||(k==='rfix'&&!V.rx);if(k==='kill')b.textContent=s.cd?s.cd+' sn':B.kill;if(k==='sab'||k==='sab2')b.textContent=s.sab&&!V.lights&&!V.rx?s.sab+' sn':B[k]}
+ const on={use:nearTask()!==undefined&&!al||nearTask()!==undefined&&al||al&&(V.lights||V.comms||V.doors||V.oxygen)&&dist(me,PANEL)<80||al&&V.cameras&&dist(me,P(1500,220))<110,report:al&&V.bodies.some(b=>dist(me,b)<95),em:al&&s.em&&!V.lights&&!V.rx&&dist(me,TABLE)<95,
+  kill:al&&!s.cd&&Object.entries(V.players).some(([k,p])=>k!==s.id&&p.alive&&!p.imp&&p.x!=null&&dist(me,p)<75),vent:al&&VENTS.some(v=>dist(me,v)<55),sab:al&&!V.lights&&!V.rx&&!s.sab,sab2:al&&!V.lights&&!V.rx&&!s.sab,rfix:al&&V.rx>0&&RP.some(p=>dist(me,p)<85),comms:al&&!V.comms&&!V.lights&&!V.rx&&!s.sab,doors:al&&!V.doors&&!V.lights&&!V.rx&&!s.sab,oxygen:al&&!V.oxygen&&!V.lights&&!V.rx&&!s.sab,cameras:al&&!V.cameras&&!V.lights&&!V.rx&&!s.sab,cctv:al&&!m.imp&&!V.cameras&&dist(me,P(1500,220))<100,doctorRevive:al&&s.role==='Doctor'&&!s.abilityUsed&&V.bodies.some(b=>dist(me,b)<95),detectiveScan:al&&s.role==='Detective'&&!s.abilityUsed&&Object.entries(V.players).some(([k,p])=>k!==s.id&&p.x!=null&&dist(me,p)<150),hackerPulse:al&&s.role==='Hacker'&&!s.abilityUsed&&dist(me,PANEL)<130};
+ for(const b of $('btns').children){const k=b.dataset.a;b.disabled=!on[k];b.hidden=(!m.imp&&k==='vent'&&s.role!=='Engineer')||(!m.imp&&['kill','sab','sab2','comms','doors','oxygen','cameras'].includes(k))||(k==='rfix'&&!V.rx)||(k==='doctorRevive'&&s.role!=='Doctor')||(k==='detectiveScan'&&s.role!=='Detective')||(k==='hackerPulse'&&s.role!=='Hacker');if(k==='kill')b.textContent=s.cd?s.cd+' sn':B.kill;if(k==='sab'||k==='sab2')b.textContent=s.sab&&!V.lights&&!V.rx?s.sab+' sn':B[k]}
  const r=ROOMS.find(r=>me.x>=r[1]&&me.y>=r[2]&&me.x<=r[1]+r[3]&&me.y<=r[2]+r[4]);
  const pct=Math.round(V.prog*100),tl=s.tasks.map(i=>{const d=s.done.includes(i);return `<div class="${d?'dn':''}">${d?'✔':'○'} ${TN[i]}</div>`}).join('');
  set('info',`<div class="bar"><i style="width:${pct}%"></i><b>Görevler %${pct}</b></div><div class="rm">📍 ${r?r[0]:'Koridor'}${al?'':' 👻'}</div><div class="tl">${tl}</div>${V.lights?'<div class="warn">⚠ Elektrik odasında ışıkları onar!</div>':''}${V.comms?'<div class="warn">📡 İletişim kesildi · Panelde onar</div>':''}${V.doors?'<div class="warn">🚪 Kapılar kilitli · Panelde aç</div>':''}${V.oxygen?`<div class="warn">🫁 Oksijen arızası · ${V.oxygen} sn · Panelde onar</div>`:''}${V.cameras?`<div class="warn">📷 Güvenlik kameraları devre dışı · ${V.cameras} sn</div>`:''}${V.rx?`<div class="warn">☢ REAKTÖR ${V.rx} sn! Motor ve Köprü panelini aynı anda tut ${V.rh[0]?'✔':'○'} ${V.rh[1]?'✔':'○'}</div>`:''}`);
@@ -833,7 +875,7 @@ function hud(m){
  if(s.cameraFeed){cp.hidden=false;cp.innerHTML=s.cameraFeed.map(cam=>`<div class="cctvTile"><b>● CAM 0${cam.index+1} · ${esc(cam.name)}</b><div class="cctvRadar">${cam.players.map(q=>`<i class="cctvDot" title="${esc(q.name)}" style="left:${q.x}%;top:${q.y}%;background:${COL[q.color]||'#fff'};color:${COL[q.color]||'#fff'}"></i>`).join('')}</div><small>${cam.players.length?cam.players.length+' hareket algılandı':'Hareket yok'}</small></div>`).join('')+`<button class="sec sm" id="cctvClose">Kamerayı kapat · ${s.cctvRemaining||0} sn</button>`;const cb=$('cctvClose');if(cb)cb.onclick=()=>send({t:'cctvOff'});}
  else cp.hidden=true;
 }
-$('btns').onclick=e=>{const a=e.target.dataset.a;if(!a)return;if(a==='rfix')return send({t:'rfix',i:RP.findIndex(p=>dist(me,p)<85)});if(a!=='use')return send({t:a});
+$('btns').onclick=e=>{const a=e.target.dataset.a;if(!a)return;if(a==='rfix')return send({t:'rfix',i:RP.findIndex(p=>dist(me,p)<85)});if(a==='detectiveScan'){const target=Object.entries(V.players).find(([k,p])=>k!==V.me.id&&p.x!=null&&dist(me,p)<150);if(target)return send({t:a,id:target[0]});}if(a!=='use')return send({t:a});
  if(V.comms)return send({t:'fixComms'});if(V.doors)return send({t:'fixDoors'});if(V.oxygen)return send({t:'fixOxygen'});if(V.cameras&&dist(me,P(1500,220))<110)return send({t:'fixCameras'});
  const i=nearTask();openTask(i===undefined?3:SPOTS[i][2],i)};
 function openTask(type,i){
@@ -931,9 +973,9 @@ function setSoundMute(){Object.values(soundEls).forEach(a=>{a.muted=muted;});}
 const burst=(x,y,col,n=16,sp=120,life=.8)=>{for(let i=0;i<n;i++){const a=Math.random()*6.28,v=sp*(.3+Math.random());parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:life*(.5+Math.random()*.5),m:life,c:col,r:2+Math.random()*3})}};
 const vib=n=>{if(!S.vib)return;try{navigator.vibrate&&navigator.vibrate(n)}catch(e){}};
 function fx(col){if(!col)return;const e=$('fx');e.style.background=col;e.className='';void e.offsetWidth;e.className='on'}
-function reveal(s){const imp=s.players[s.me.id].imp,mates=Object.entries(s.players).filter(([k,p])=>p.imp&&k!==s.me.id).map(a=>esc(a[1].name));
+function reveal(s){const imp=s.players[s.me.id].imp,teamRole=s.me.role||'Crewmate',mates=Object.entries(s.players).filter(([k,p])=>p.imp&&k!==s.me.id).map(a=>esc(a[1].name));
  const e=$('role');e.className='';void e.offsetWidth;
- e.innerHTML=`<div style="color:${imp?'#ff4d6d':'#4cc9f0'}"><small>ROLÜN</small><b>${imp?'SABOTAJCI':'MÜRETTEBAT'}</b><span>${imp?'Çaktırmadan herkesi etkisiz hale getir.'+(mates.length?'<br>Ortağın: '+mates.join(', '):''):'Görevleri tamamla, sabotajcıyı bul.'}</span></div>`;
+ e.innerHTML=`<div style="color:${imp?'#ff4d6d':'#4cc9f0'}"><small>ROLÜN</small><b>${imp?'SABOTAJCI':esc(teamRole.toLocaleUpperCase('tr-TR'))}</b><span>${imp?'Çaktırmadan herkesi etkisiz hale getir.'+(mates.length?'<br>Ortağın: '+mates.join(', '):''):teamRole==='Doctor'?'Bir enkazın yanında Canlandır düğmesini kullan.':teamRole==='Detective'?'Yakındaki bir oyuncuyu bir kez İz sür ile tara.':teamRole==='Engineer'?'Havalandırma geçitlerini kullanabilirsin.':teamRole==='Security'?'Güvenlik konsolundan CCTV izle.':teamRole==='Hacker'?'Panelde Sistem darbesi ile sabotajları bastır.':'Görevleri tamamla, sabotajcıyı bul.'}</span></div>`;
  e.className='on';playSound('role');beep(imp?120:520,.5);vib(120)}
 $('mm').onclick=()=>$('mm').classList.toggle('big');
 $('mu').onclick=()=>{muted=!muted;S.sfx=!muted;saveS();setSoundMute();$('mu').textContent=muted?'🔇':'🔊';if(!muted&&V.phase==='play'&&V.rx>0)playSound('sabotage');if(muted)stopSound('sabotage')};
@@ -949,7 +991,7 @@ function minimap(t,m){
  for(const id in V.players){const p=V.players[id];if(id===V.me.id||p.x==null||(!p.alive&&m.alive))continue;g.fillStyle=COL[p.c];g.beginPath();g.arc(p.x,p.y,34,0,6.29);g.fill()}
  g.fillStyle=COL[m.c];g.strokeStyle='#fff';g.lineWidth=14;g.beginPath();g.arc(me.x,me.y,48,0,6.29);g.fill();g.stroke();
  g.globalAlpha=.5;g.beginPath();g.arc(me.x,me.y,48+26*pulse,0,6.29);g.stroke();g.restore()}
-function frame(t){
+function frame(t){if(V.mapId)applyMapLayout(V.mapId);
  requestAnimationFrame(frame);const dt=Math.min(.05,(t-last)/1000);last=t;
  if(V.phase==='play'&&V.rx>0){
    const alarm=soundEls.sabotage;
@@ -1019,7 +1061,7 @@ function frame(t){
   d.x+=ex;d.y+=ey;if(Math.abs(ex)+Math.abs(ey)>.4){d.s+=dt*14;if(Math.abs(ex)>.3)d.f=Math.sign(ex);if(p.alive&&Math.random()<.3)parts.push({x:d.x+(Math.random()-.5)*10,y:d.y+17,vx:(Math.random()-.5)*20,vy:-10,l:.5,m:.5,c:'#b8b3e6',r:2+Math.random()*2})}else d.s=0;
   c.globalAlpha=p.alive?1:.45;
   if(p.alive){c.fillStyle='#0006';c.beginPath();c.ellipse(d.x,d.y+18,13,4,0,0,6.29);c.fill();if(own){c.strokeStyle='#ffffff66';c.lineWidth=2;c.beginPath();c.ellipse(d.x,d.y+18,17,6,0,0,6.29);c.stroke()}}
-  bot(d.x,d.y+(p.alive?0:Math.sin(t/250)*5),COL[p.c],d.s,d.f,p.h,p.v,p.skin||0,p.accessory||0);
+  if(p.trail&&p.alive){for(let z=0;z<4;z++){c.globalAlpha=.24-z*.045;disc(d.x-(d.x-q.x)*z*.18,d.y+18+z*5,5-z*.7,'#7df9ff')}c.globalAlpha=p.alive?1:.45;}bot(d.x,d.y+(p.alive?0:Math.sin(t/250)*5),COL[p.c],d.s,d.f,p.h,p.v,p.skin||0,p.accessory||0);
   c.font='bold 12px system-ui';const tw=c.measureText(p.name).width+12;c.fillStyle='#000a';c.beginPath();if(c.roundRect)c.roundRect(d.x-tw/2,d.y-56,tw,17,8);else c.rect(d.x-tw/2,d.y-56,tw,17);c.fill();
   c.fillStyle=p.imp?'#ff6b6b':'#fff';c.fillText(p.name,d.x,d.y-43);if(p.emo>=0){c.font='24px system-ui';c.fillText(EMO[p.emo],d.x,d.y-74)}c.globalAlpha=1}
  for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.l-=dt;if(p.l<=0){parts.splice(i,1);continue}p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.96;p.vy*=.96;c.globalAlpha=Math.min(1,p.l/p.m);disc(p.x,p.y,p.r,p.c)}c.globalAlpha=1;
@@ -1048,10 +1090,37 @@ $('accLogin').onclick=async()=>{try{$('accMsg').textContent='Giriş yapılıyor�
 $('accLogout').onclick=()=>{accountToken='';accountData=null;lsSet('ky_account_token','');accountUi();toast('Hesaptan çıkış yapıldı')};
 async function syncAccount(){if(!accountToken)return;try{const d=await api('/api/account/me');accountData=d.account;if(accountData.profile?.look){look={...look,...accountData.profile.look};lk()}const a=accountData.stats||{};lsSet('ky_stats',JSON.stringify({...emptyStats(),...a}));$('storageNote').textContent='Hesap, profil, kozmetik ve istatistikler sunucu depolamasına bağlı.';drawStats();}catch(e){$('storageNote').textContent=e.message}}
 $('accSync').onclick=syncAccount;
+async function accountExtra(kind){const el=$('accountExtras');if(!accountToken){el.textContent='Önce hesabına giriş yap.';return;}try{if(kind==='leaderboard'){const d=await api('/api/account/leaderboard');el.innerHTML='<b>🏆 Liderlik tablosu</b><br>'+d.leaderboard.map((x,i)=>`${i+1}. ${esc(x.username)} · ${x.xp} XP · Lv ${x.level}`).join('<br>');}else if(kind==='history'){const d=await api('/api/account/matches');el.innerHTML='<b>📜 Son maçlar</b><br>'+ (d.matches.length?d.matches.map(x=>`${new Date(x.finishedAt).toLocaleString()} · ${x.won?'Zafer':'Yenilgi'} · ${x.role==='i'?'Sabotajcı':'Mürettebat'} · ${x.duration||0} sn`).join('<br>'):'Henüz kayıtlı maç yok.');}else if(kind==='appeals'){const d=await api('/api/account/appeals');el.innerHTML='<b>⚖️ İtirazlarım</b><br><textarea id="appealDetail" maxlength="1000" placeholder="Ceza kararına itiraz gerekçeni yaz (en az 10 karakter)"></textarea><br><button class="sec sm" data-appeal-submit>İtiraz gönder</button><hr>'+d.appeals.map(a=>`<p>${new Date(a.createdAt).toLocaleString()} · <b>${esc(a.status)}</b><br>${esc(a.detail)}</p>`).join('');}else{const d=await api('/api/account/shop');el.innerHTML='<b>✨ Sezon mağazası · XP: '+d.xp+'</b><br>'+d.items.map(x=>`<button class="sec sm" data-buy="${x.id}" ${d.owned.includes(x.id)?'disabled':''}>${esc(x.name)} · ${x.price} XP ${d.owned.includes(x.id)?'✓':''}</button> ${d.owned.includes(x.id)?`<button class="sec sm" data-equip="${x.id}">Kuşan</button>`:''}`).join(' ');}}catch(e){el.textContent=e.message}}
+$('accLeaderboard').onclick=()=>accountExtra('leaderboard');$('accHistory').onclick=()=>accountExtra('history');$('accShop').onclick=()=>accountExtra('shop');$('accAppeals').onclick=()=>accountExtra('appeals');$('accountExtras').onclick=async e=>{if(e.target.closest('[data-appeal-submit]')){try{await api('/api/account/appeals','POST',{detail:$('appealDetail').value});toast('İtiraz gönderildi');accountExtra('appeals')}catch(err){toast(err.message)}return}const equip=e.target.closest('[data-equip]');if(equip){try{await api('/api/account/shop/equip','POST',{id:equip.dataset.equip});await syncAccount();toast('Kozmetik kuşanıldı');accountExtra('shop')}catch(err){toast(err.message)}return}const b=e.target.closest('[data-buy]');if(!b)return;try{await api('/api/account/shop/buy','POST',{id:b.dataset.buy});toast('Ürün satın alındı');accountExtra('shop');}catch(err){toast(err.message)}};
+$('reportOpen').onclick=()=>openM('m-report');$('reportSend').onclick=async()=>{try{const d=await api('/api/reports','POST',{category:$('reportCategory').value,target:$('reportTarget').value,detail:$('reportDetail').value});$('reportMsg').textContent='Rapor alındı: '+d.id;$('reportDetail').value='';}catch(e){$('reportMsg').textContent=e.message}};
+
 async function saveProfile(){if(!accountToken)return;try{await api('/api/account/profile','PUT',{profile:{displayName:$('nm').value||accountData?.username,look}});toast('Görünüm hesaba kaydedildi')}catch(e){toast(e.message)}}
 function drawWardrobe(){const g=$('wardrobeGrid');g.innerHTML=SKINS.map((v,i)=>`<button class="tile" data-skin="${i}" style="border:2px solid ${look.skin===i?'#7aa2ff':'transparent'}"><span style="display:block;width:34px;height:34px;border-radius:13px;background:${v[1]};margin:auto"></span><b>${v[0]}</b><small>${i===look.skin?'Seçili':'Kıyafet '+(i+1)}</small></button>`).join('')}
 $('wardrobeGrid').onclick=e=>{const b=e.target.closest('[data-skin]');if(!b)return;look.skin=+b.dataset.skin;lk();drawWardrobe()};$('wardrobeSave').onclick=saveProfile;
 const oldOpenM=openM;openM=function(id){oldOpenM(id);if(id==='m-account'){accountUi();if(accountToken)syncAccount();api('/api/storage-status').then(d=>$('storageNote').textContent=d.notice).catch(()=>{});}if(id==='m-wardrobe')drawWardrobe();};
 if(accountToken)syncAccount().catch(()=>{});accountUi();lk();
 
+
+// ---- v2.5.0: offline shell, tutorial and accessibility ----
+const tutorialSteps=[
+ '1/5 · Lobi: Oda kur veya arkadaşının davet koduyla katıl.',
+ '2/5 · Hareket: Ekrandaki yön kontrollerini kullanarak istasyonda dolaş.',
+ '3/5 · Görev: Haritadaki sarı işaretli noktaya yaklaş ve görev etkileşimini aç.',
+ '4/5 · Toplantı: Rapor veya acil toplantı sonrası konuşmaları dinle ve oyunu kullan.',
+ '5/5 · Takım hedefi: Mürettebat görevleri tamamlar; sabotajcı gizli kalmaya çalışır.'
+];
+let tutorialIndex=0;
+const tutorialLabel=()=>{const el=$('tutorialStep');if(el)el.textContent=tutorialSteps[tutorialIndex];};
+$('startTutorial')?.addEventListener('click',()=>{tutorialIndex=0;tutorialLabel();});
+$('tutorialNext')?.addEventListener('click',()=>{tutorialIndex=(tutorialIndex+1)%tutorialSteps.length;tutorialLabel();});
+$('tutorialReset')?.addEventListener('click',()=>{tutorialIndex=0;tutorialLabel();});
+const largeText=$('largeText'),highContrast=$('highContrast');
+if(largeText){largeText.checked=localStorage.getItem('ky_large_text')==='1';document.body.classList.toggle('ky-large',largeText.checked);largeText.onchange=()=>{document.body.classList.toggle('ky-large',largeText.checked);localStorage.setItem('ky_large_text',largeText.checked?'1':'0');};}
+if(highContrast){highContrast.checked=localStorage.getItem('ky_high_contrast')==='1';document.body.classList.toggle('ky-contrast',highContrast.checked);highContrast.onchange=()=>{document.body.classList.toggle('ky-contrast',highContrast.checked);localStorage.setItem('ky_high_contrast',highContrast.checked?'1':'0');};}
+let kyInstallPrompt=null;
+const installBtn=$('installPwa'),pwaState=$('pwaState');
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();kyInstallPrompt=e;if(installBtn)installBtn.disabled=false;});
+installBtn?.addEventListener('click',async()=>{if(!kyInstallPrompt)return;kyInstallPrompt.prompt();await kyInstallPrompt.userChoice;kyInstallPrompt=null;installBtn.disabled=true;});
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').then(()=>{if(pwaState)pwaState.textContent='Çevrimdışı uygulama kabuğu etkin. Daha önce açılan temel ekranlar önbellekten yüklenebilir.';}).catch(()=>{if(pwaState)pwaState.textContent='Çevrimdışı önbellek etkinleştirilemedi.';}));}
+if(pwaState&&!('serviceWorker' in navigator))pwaState.textContent='Bu tarayıcı çevrimdışı uygulama özelliğini desteklemiyor.';
 </script></body></html>
