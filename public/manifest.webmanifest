@@ -1,7 +1,7 @@
 {
   "name": "Kör Yörünge",
   "short_name": "Kör Yörünge",
-  "description": "Multiplayer social deduction game · V2.8.0",
+  "description": "Multiplayer social deduction game · V3.0.0",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
