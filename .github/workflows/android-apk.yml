@@ -1,14 +1,12 @@
-
 name: Build signed Android release
 
 on:
   workflow_dispatch:
     inputs:
       server_url:
-        description: "Game server URL (HTTPS)"
-        required: true
+        description: "Game server URL (HTTPS). Leave empty to use the GAME_SERVER_URL Actions variable."
+        required: false
         type: string
-
   push:
     tags:
       - "v*"
@@ -22,23 +20,21 @@ concurrency:
 
 jobs:
   build-release:
-    name: Build signed Kor Yörünge APK and AAB
+    name: Build signed Kör Yörünge APK and AAB
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
     env:
       GAME_SERVER_URL: ${{ inputs.server_url || vars.GAME_SERVER_URL }}
-
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
       KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-
       ANDROID_VERSION_CODE: ${{ github.run_number }}
       ANDROID_VERSION_NAME: "3.0.2"
 
     steps:
-      - name: Checkout source
+      - name: Check out repository
         uses: actions/checkout@v5
 
       - name: Set up Node.js
@@ -46,20 +42,63 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Set up Java
+      - name: Set up Java 21
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
 
-      # Do not install the obsolete Android SDK "tools" package.
-      - name: Set up Android SDK
+      # Important: do not pass a multiline `packages:` value to this action.
+      # The previous workflow sent all package names as one sdkmanager argument.
+      - name: Set up Android command-line tools
         uses: android-actions/setup-android@v3
-        with:
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${ANDROID_HOME:-}" ]]; then
+            echo "ANDROID_HOME is not set by the Android SDK setup step." >&2
+            exit 1
+          fi
+
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [[ -z "$SDKMANAGER" ]]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)"
+          fi
+          if [[ -z "$SDKMANAGER" || ! -x "$SDKMANAGER" ]]; then
+            echo "Could not locate an executable sdkmanager." >&2
+            exit 1
+          fi
+
+          # Accept licenses without allowing `yes` SIGPIPE to fail the step.
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses
+          LICENSE_STATUS=${PIPESTATUS[1]}
+          set -o pipefail
+          if [[ "$LICENSE_STATUS" -ne 0 ]]; then
+            echo "Android SDK license acceptance failed." >&2
+            exit "$LICENSE_STATUS"
+          fi
+
+          # Each package is a separate, quoted argument.
+          "$SDKMANAGER" --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Validate project files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f package.json
+          test -f capacitor.config.json
+          test -f scripts/configure-capacitor.js
+          test -f scripts/configure-android-release.js
+          test -d public
+          test -f assets/icon-only.png
+          test -f assets/splash.png
 
       - name: Install project dependencies
         run: npm install --no-audit --no-fund
@@ -67,7 +106,7 @@ jobs:
       - name: Run project tests
         run: npm test
 
-      - name: Validate configuration and signing secrets
+      - name: Validate release configuration and secrets
         shell: bash
         run: |
           set -euo pipefail
@@ -79,54 +118,50 @@ jobs:
             KEY_PASSWORD
           do
             if [[ -z "${!name:-}" ]]; then
-              echo "Missing GitHub Secret: $name" >&2
+              echo "Missing GitHub Actions secret: $name" >&2
               exit 1
             fi
           done
 
           if [[ -z "${GAME_SERVER_URL:-}" ]]; then
-            echo "Missing GAME_SERVER_URL Actions variable." >&2
+            echo "Set the GAME_SERVER_URL Actions variable or provide the workflow input." >&2
             exit 1
           fi
 
-      - name: Configure game server URL
+          node -e 'const u=new URL(process.env.GAME_SERVER_URL); if(u.protocol!=="https:") process.exit(1); if(u.pathname!=="/") process.exit(1); console.log("Game server URL format is valid.")'
+
+      - name: Configure remote game server URL
         run: node scripts/configure-capacitor.js
 
-      - name: Add Android platform
+      - name: Create Android project if missing
         shell: bash
         run: |
           set -euo pipefail
-
           if [[ ! -d android ]]; then
             npx cap add android
+          elif [[ ! -f android/app/build.gradle && ! -f android/app/build.gradle.kts ]]; then
+            echo "An android directory exists but has no app Gradle build file." >&2
+            exit 1
           fi
 
-      - name: Generate Android assets
+      - name: Generate Android icons and splash assets
         run: npx capacitor-assets generate --android
 
       - name: Sync Capacitor Android project
         run: npx cap sync android
 
-      - name: Restore release keystore
+      - name: Restore private release keystore
         shell: bash
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/android/release.keystore
         run: |
           set -euo pipefail
-
-          mkdir -p android
-
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" \
-            | base64 --decode > "$KEYSTORE_PATH"
-
+          mkdir -p "$(dirname "$KEYSTORE_PATH")"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           chmod 600 "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
 
-          if [[ ! -s "$KEYSTORE_PATH" ]]; then
-            echo "Keystore file is empty." >&2
-            exit 1
-          fi
-
-      - name: Configure app identity and release signing
+      - name: Configure stable app identity, version and signing
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/android/release.keystore
         run: node scripts/configure-android-release.js
@@ -134,10 +169,11 @@ jobs:
       - name: Build signed APK and AAB
         working-directory: android
         run: |
+          set -euo pipefail
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease bundleRelease
+          ./gradlew --no-daemon --stacktrace assembleRelease bundleRelease
 
-      - name: Verify APK exists
+      - name: Verify release outputs and APK signature
         shell: bash
         run: |
           set -euo pipefail
@@ -145,24 +181,25 @@ jobs:
           APK="android/app/build/outputs/apk/release/app-release.apk"
           AAB="android/app/build/outputs/bundle/release/app-release.aab"
 
-          test -s "$APK"
-          test -s "$AAB"
+          if [[ ! -s "$APK" ]]; then
+            echo "Release APK was not created: $APK" >&2
+            exit 1
+          fi
+          if [[ ! -s "$AAB" ]]; then
+            echo "Release AAB was not created: $AAB" >&2
+            exit 1
+          fi
 
-          echo "APK and AAB files successfully created."
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          if [[ -z "$APKSIGNER" || ! -x "$APKSIGNER" ]]; then
+            echo "Could not locate apksigner." >&2
+            exit 1
+          fi
 
-      - name: Verify APK signature
-        shell: bash
-        working-directory: android
-        run: |
-          set -euo pipefail
+          "$APKSIGNER" verify --verbose "$APK"
+          echo "APK and AAB exist; APK signature verification passed."
 
-          BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
-
-          "$BUILD_TOOLS/apksigner" verify \
-            --verbose \
-            app/build/outputs/apk/release/app-release.apk
-
-      - name: Upload signed Android APK and AAB
+      - name: Upload signed APK and AAB
         uses: actions/upload-artifact@v4
         with:
           name: kor-yorunge-v3-android-release-${{ github.run_number }}
@@ -171,3 +208,8 @@ jobs:
             android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 90
+
+      - name: Remove temporary signing keystore
+        if: always()
+        shell: bash
+        run: rm -f android/release.keystore
