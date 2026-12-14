@@ -1,23 +1,13 @@
-# V2.4.1 Test Report
+# V2.8.0 test report
 
-Date: 2026-12-13
+- `node --check server.js`: PASS
+- `node --check pathfinding.js`: PASS
+- `node --check map-layouts.js`: PASS
+- Inline browser scripts (`node --check`): PASS
+- `npm test`: 32 passed, 0 failed, 1 skipped
+- Map geometry: three unique layouts; all 15 task points on each map are walkable and reachable from the meeting area using the A* grid.
+- A* obstacle routing: PASS
+- Appeal and moderation route/source smoke checks: PASS
+- Live Socket.IO multi-client integration: SKIPPED because `socket.io-client` is not installed in this environment; run `npm install` then `npm test` to enable it.
 
-## Executed
-
-- `node --check server.js` — PASS
-- `node --check` on extracted inline client JavaScript from `public/index.html` — PASS
-- `node --check test/multiplayer.integration.test.js` — PASS
-- `node --test` — 22 tests discovered; 21 passed, 0 failed, 1 skipped.
-- Source assertions cover release metadata, account-to-socket authentication, authoritative match result ledger, friend request/invite routes, Redis snapshot restore, and server-authorized CCTV feed.
-- Storage adapter local JSON tests — PASS.
-
-## Skipped / not executed
-
-- Socket.IO 4/10-client + account/friend/invite integration test was skipped because `socket.io-client` was unavailable. `npm install` could not fetch npm registry packages in this execution environment (DNS/network `EAI_AGAIN`).
-- HTTP load smoke test was not run because runtime dependencies were unavailable.
-- No live Supabase, Redis, TURN, Render, or external network integration was available.
-- No physical Android device test was performed.
-
-## Interpretation
-
-The executed checks establish JavaScript syntax and source/storage-level behavior only. They do not establish production multiplayer reliability, Redis restore under live failure, Supabase transaction guarantees, TURN reachability, load capacity, or device compatibility. After cloning, run `npm install && npm test && npm run test:load`, then validate with real Redis/Supabase credentials and at least four physical clients.
+This report covers automated source and logic tests. It is not a claim of a deployed production server, browser-device QA, or live multi-user network verification.

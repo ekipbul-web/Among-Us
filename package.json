@@ -1,8 +1,8 @@
 {
   "name": "kor-yorunge-backend",
-  "version": "2.4.1",
+  "version": "2.8.0",
   "private": true,
-  "description": "Kör Yörünge v2.4.1 multiplayer game",
+  "description": "Kör Yörünge multiplayer social deduction game — V2.8.0",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -16,7 +16,8 @@
   "dependencies": {
     "express": "^4.21.2",
     "socket.io": "^4.8.1",
-    "ioredis": "^5.4.2"
+    "ioredis": "^5.4.2",
+    "@sentry/node": "^9.30.0"
   },
   "devDependencies": {
     "socket.io-client": "^4.8.1"

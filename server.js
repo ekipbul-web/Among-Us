@@ -4,6 +4,8 @@ const http = require('http');
 const { Server } = require('socket.io');
 const Redis = require('ioredis');
 const crypto = require('crypto');
+const {getMap}=require('./map-layouts');
+const {nextWaypoint}=require('./pathfinding');
 const store = require('./storage');
 
 const app = express();
@@ -14,13 +16,16 @@ server.keepAliveTimeout = 65000;
 server.headersTimeout = 66000;
 server.requestTimeout = 30000;
 const PORT = process.env.PORT || 3000;
+const APP_VERSION='2.8.0';
+let Sentry=null;
+if(process.env.SENTRY_DSN){try{Sentry=require('@sentry/node');Sentry.init({dsn:process.env.SENTRY_DSN,environment:process.env.NODE_ENV||'production',tracesSampleRate:0.05});}catch(e){console.warn('Sentry başlatılamadı:',e.message);}}
 app.disable('x-powered-by');app.set('trust proxy',1);app.use(express.json({limit:'2kb'}));
 app.use((req,res,next)=>{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');res.setHeader('X-Frame-Options','SAMEORIGIN');next();});
 app.use(express.static('public', { extensions: ['html'], etag: true, maxAge: '1h', setHeaders:(res,p)=>{ if(p.endsWith('.html')||p.endsWith('.webmanifest')) res.setHeader('Cache-Control','no-cache'); } }));
 app.get('/health', (_req, res) => {
   let players=0, activeRooms=0;
   for(const room of rooms.values()){const n=Object.keys(room.G.players).length;players+=n;if(n)activeRooms++;}
-  res.json({ok:true,service:'kor-yorunge-backend',version:'2.4.1',uptime:Math.floor(process.uptime()),rooms:activeRooms,players,memory:Math.round(process.memoryUsage().heapUsed/1048576),storage:store.mode,redis:redisReady()?'ready':(redis?'degraded':'not_configured')});
+  res.json({ok:true,service:'kor-yorunge-backend',version:APP_VERSION,uptime:Math.floor(process.uptime()),rooms:activeRooms,players,memory:Math.round(process.memoryUsage().heapUsed/1048576),storage:store.mode,redis:redisReady()?'ready':(redis?'degraded':'not_configured')});
 });
 
 // ---- Kalıcı hesaplar, profil, kozmetik ve arkadaş sistemi ----
@@ -37,15 +42,37 @@ function makeToken(username){const payload=Buffer.from(JSON.stringify({u:usernam
 function tokenUser(req){try{const t=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');const [p,sig]=t.split('.');const expected=crypto.createHmac('sha256',AUTH_SECRET).update(p).digest();const actual=Buffer.from(sig,'base64url');if(actual.length!==expected.length||!crypto.timingSafeEqual(actual,expected))return null;const d=JSON.parse(Buffer.from(p,'base64url'));return d.exp>Date.now()&&validAccount(d.u)?d.u:null;}catch(_){return null;}}
 function authRequired(req,res,next){const u=tokenUser(req);if(!u)return res.status(401).json({ok:false,error:'Oturum geçersiz veya süresi dolmuş.'});req.account=u;next();}
 function accountLimit(req,res){const ip=req.ip||'?',t=Date.now(),a=(authLog.get(ip)||[]).filter(x=>t-x<60000);if(a.length>=12){res.status(429).json({ok:false,error:'Çok fazla deneme. Bir dakika bekle.'});return true;}a.push(t);authLog.set(ip,a);return false;}
-app.get('/api/rtc-config',(_req,res)=>{const iceServers=[{urls:'stun:stun.l.google.com:19302'}];if(process.env.TURN_URL&&process.env.TURN_USERNAME&&process.env.TURN_CREDENTIAL){iceServers.push({urls:process.env.TURN_URL.split(',').map(x=>x.trim()),username:process.env.TURN_USERNAME,credential:process.env.TURN_CREDENTIAL});}res.set('Cache-Control','no-store').json({iceServers,turnConfigured:iceServers.length>1});});
+app.get('/api/rtc-config',(req,res)=>{const iceServers=[{urls:'stun:stun.l.google.com:19302'}];const urls=(process.env.TURN_URL||'').split(',').map(x=>x.trim()).filter(Boolean);if(urls.length&&process.env.TURN_SHARED_SECRET){const ttl=Math.max(300,Math.min(86400,Number(process.env.TURN_TTL)||3600));const username=String(Math.floor(Date.now()/1000)+ttl)+':'+(tokenUser(req)||'guest');const credential=crypto.createHmac('sha1',process.env.TURN_SHARED_SECRET).update(username).digest('base64');iceServers.push({urls,username,credential});}else if(urls.length&&process.env.TURN_USERNAME&&process.env.TURN_CREDENTIAL){iceServers.push({urls,username:process.env.TURN_USERNAME,credential:process.env.TURN_CREDENTIAL});}res.set('Cache-Control','no-store').json({iceServers,turnConfigured:iceServers.length>1,credentialMode:process.env.TURN_SHARED_SECRET?'time-limited':'static-or-stun'});});
 app.get('/api/storage-status',(_req,res)=>res.json({ok:true,mode:store.mode,persistent:store.remote,notice:store.remote?'Supabase kalıcı depolama bağlı.':'Yerel JSON depolama aktif; Render ücretsiz instance yeniden oluşturulursa dosya kaybolabilir. Supabase bağlayın.'}));
 app.post('/api/account/register',async(req,res)=>{try{if(accountLimit(req,res))return;const username=accountName(req.body?.username),password=String(req.body?.password||'');if(!validAccount(username))return res.status(400).json({ok:false,error:'Kullanıcı adı 3-18 karakter; harf, rakam ve _ kullan.'});if(password.length<8||password.length>128)return res.status(400).json({ok:false,error:'Şifre 8-128 karakter olmalı.'});if(await store.get('account:'+username))return res.status(409).json({ok:false,error:'Bu kullanıcı adı zaten kullanılıyor.'});const salt=crypto.randomBytes(16).toString('hex');const account={username,salt,passwordHash:passHash(password,salt),createdAt:Date.now(),profile:{displayName:username,look:{h:0,v:0,skin:0,accessory:0}},stats:{games:0,wins:0,kills:0,tasks:0,crew:0,impostor:0,xp:0,level:1},cosmetics:{owned:['skin-0','hat-0'],equipped:{skin:0,hat:0}},friends:[]};const created=await store.create('account:'+username,account);if(!created)return res.status(409).json({ok:false,error:'Bu kullanıcı adı zaten kullanılıyor.'});res.json({ok:true,token:makeToken(username),account:publicAccount(account)});}catch(e){console.error('register',e);res.status(503).json({ok:false,error:'Hesap depolama servisine ulaşılamadı.'});}});
 app.post('/api/account/login',async(req,res)=>{try{if(accountLimit(req,res))return;const username=accountName(req.body?.username),password=String(req.body?.password||'');const a=validAccount(username)?await store.get('account:'+username):null;if(!a||!a.salt||!a.passwordHash||!safePasswordCheck(password,a))return res.status(401).json({ok:false,error:'Kullanıcı adı veya şifre hatalı.'});res.json({ok:true,token:makeToken(username),account:publicAccount(a)});}catch(e){console.error('login',e);res.status(503).json({ok:false,error:'Hesap servisi geçici olarak kullanılamıyor.'});}});
 function safePasswordCheck(password,a){try{const x=Buffer.from(passHash(password,a.salt),'hex'),y=Buffer.from(a.passwordHash,'hex');return x.length===y.length&&crypto.timingSafeEqual(x,y);}catch(_){return false;}}
 function publicAccount(a){return {username:a.username,profile:a.profile,stats:a.stats,cosmetics:a.cosmetics,friends:a.friends||[]};}
 app.get('/api/account/me',authRequired,async(req,res)=>{const a=await store.get('account:'+req.account);if(!a)return res.status(404).json({ok:false});res.json({ok:true,account:publicAccount(a)});});
-app.put('/api/account/profile',authRequired,async(req,res)=>{try{const a=await store.get('account:'+req.account);if(!a)return res.status(404).json({ok:false});const p=req.body?.profile||{};a.profile={displayName:String(p.displayName||a.username).replace(/[<>\x00-\x1f]/g,'').slice(0,18),look:{h:Number.isInteger(p.look?.h)?Math.max(0,Math.min(5,p.look.h)):0,v:Number.isInteger(p.look?.v)?Math.max(0,Math.min(4,p.look.v)):0,skin:Number.isInteger(p.look?.skin)?Math.max(0,Math.min(14,p.look.skin)):0,accessory:Number.isInteger(p.look?.accessory)?Math.max(0,Math.min(7,p.look.accessory)):0}};if(p.cosmetics&&typeof p.cosmetics==='object')a.cosmetics=p.cosmetics;await store.put('account:'+req.account,a);res.json({ok:true,account:publicAccount(a)});}catch(e){res.status(503).json({ok:false,error:'Profil kaydedilemedi.'});}});
+app.put('/api/account/profile',authRequired,async(req,res)=>{try{const a=await store.get('account:'+req.account);if(!a)return res.status(404).json({ok:false});const p=req.body?.profile||{};a.profile={displayName:String(p.displayName||a.username).replace(/[<>\x00-\x1f]/g,'').slice(0,18),look:{h:Number.isInteger(p.look?.h)?Math.max(0,Math.min(5,p.look.h)):0,v:Number.isInteger(p.look?.v)?Math.max(0,Math.min(4,p.look.v)):0,skin:Number.isInteger(p.look?.skin)?Math.max(0,Math.min(14,p.look.skin)):0,accessory:Number.isInteger(p.look?.accessory)?Math.max(0,Math.min(7,p.look.accessory)):0,trail:p.look?.trail===true}};if(p.cosmetics&&typeof p.cosmetics==='object')a.cosmetics=p.cosmetics;await store.put('account:'+req.account,a);res.json({ok:true,account:publicAccount(a)});}catch(e){res.status(503).json({ok:false,error:'Profil kaydedilemedi.'});}});
 app.post('/api/account/stats',authRequired,(_req,res)=>res.status(410).json({ok:false,error:'İstemci kaynaklı istatistik güncellemesi devre dışı. Ödüller yalnızca doğrulanmış sunucu maç sonuçlarından verilir.'}));
+const SHOP_ITEMS=[{id:'trail-aurora',name:'Aurora izi',price:250,type:'trail'},{id:'hat-orbit',name:'Yörünge tacı',price:400,type:'hat'},{id:'skin-nebula',name:'Bulutsu kıyafeti',price:600,type:'skin'}];
+app.get('/api/account/leaderboard',async(req,res)=>{try{const rows=await store.list('account:');const board=rows.map(r=>r.payload).filter(a=>a&&a.username).map(a=>({username:a.username,xp:Number(a.stats?.xp)||0,wins:Number(a.stats?.wins)||0,games:Number(a.stats?.games)||0,level:Number(a.stats?.level)||1})).sort((a,b)=>b.xp-a.xp||b.wins-a.wins).slice(0,50);res.json({ok:true,leaderboard:board});}catch(e){res.status(503).json({ok:false,error:'Liderlik tablosu alınamadı.'});}});
+app.get('/api/account/matches',authRequired,async(req,res)=>{try{const rows=await store.list('match:');const matches=rows.map(r=>r.payload).filter(m=>m&&m.username===req.account).sort((a,b)=>(b.finishedAt||0)-(a.finishedAt||0)).slice(0,50);res.json({ok:true,matches});}catch(e){res.status(503).json({ok:false,error:'Maç geçmişi alınamadı.'});}});
+app.get('/api/account/shop',authRequired,async(req,res)=>{const a=await store.get('account:'+req.account);res.json({ok:true,xp:a?.stats?.xp||0,items:SHOP_ITEMS,owned:a?.cosmetics?.owned||['skin-0','hat-0']});});
+
+app.post('/api/account/shop/equip',authRequired,async(req,res)=>{try{const id=String(req.body?.id||''),a=await store.get('account:'+req.account);if(!a)return res.status(404).json({ok:false,error:'Hesap bulunamadı.'});const item=SHOP_ITEMS.find(x=>x.id===id);if(!item||(a.cosmetics?.owned||[]).indexOf(id)<0)return res.status(403).json({ok:false,error:'Bu kozmetik hesabında yok.'});a.cosmetics=a.cosmetics||{owned:[],equipped:{}};a.cosmetics.equipped=a.cosmetics.equipped||{};a.cosmetics.equipped[item.type]=id;a.profile=a.profile||{look:{}};a.profile.look=a.profile.look||{};if(item.type==='skin')a.profile.look.skin=13;if(item.type==='hat')a.profile.look.accessory=7;if(item.type==='trail')a.profile.look.trail=true;await store.put('account:'+req.account,a);res.json({ok:true,cosmetics:a.cosmetics});}catch(e){res.status(503).json({ok:false,error:'Ekipman değiştirilemedi.'});}});
+app.get('/api/account/replays/:matchId',authRequired,async(req,res)=>{try{const id=String(req.params.matchId||'').slice(0,80),ledger=await store.get('match:'+id+':'+req.account);if(!ledger)return res.status(403).json({ok:false,error:'Bu maçın tekrarına erişim iznin yok.'});const replay=await store.get('replay:'+id);if(!replay)return res.status(404).json({ok:false,error:'Tekrar kaydı bulunamadı.'});res.set('Cache-Control','no-store').json({ok:true,replay});}catch(e){res.status(503).json({ok:false,error:'Tekrar yüklenemedi.'});}});
+const adminToken=process.env.ADMIN_TOKEN||'';
+function adminOnly(req,res,next){const got=Buffer.from(String(req.headers['x-admin-token']||'')),expected=Buffer.from(adminToken);if(!adminToken||got.length!==expected.length||!crypto.timingSafeEqual(got,expected))return res.status(403).json({ok:false,error:'Yönetici erişimi reddedildi.'});next();}
+app.get('/api/admin/reports',adminOnly,async(_req,res)=>{try{const rows=await store.list('report:');res.json({ok:true,reports:rows.map(r=>({id:r.id,...r.payload})).sort((a,b)=>b.createdAt-a.createdAt).slice(0,200)});}catch(e){res.status(503).json({ok:false,error:'Raporlar alınamadı.'});}});
+app.patch('/api/admin/reports/:id',adminOnly,async(req,res)=>{try{const id=String(req.params.id||'');if(!id.startsWith('report:'))return res.status(400).json({ok:false,error:'Geçersiz rapor.'});const r=await store.get(id);if(!r)return res.status(404).json({ok:false,error:'Rapor bulunamadı.'});r.status=['open','reviewing','resolved','dismissed'].includes(req.body?.status)?req.body.status:'reviewing';r.moderatedAt=now();r.moderator='admin';await store.put(id,r);res.json({ok:true,report:{id,...r}});}catch(e){res.status(503).json({ok:false,error:'Rapor güncellenemedi.'});}});
+// Player appeals and auditable sanctions. Durations are capped at 30 days.
+app.post('/api/account/appeals',authRequired,async(req,res)=>{try{if(apiLimited(req,3))return res.status(429).json({ok:false,error:'Çok fazla itiraz. Daha sonra tekrar dene.'});const detail=String(req.body?.detail||'').replace(/[<>\x00-\x1f]/g,' ').trim().slice(0,1000);if(detail.length<10)return res.status(400).json({ok:false,error:'İtiraz açıklaması en az 10 karakter olmalı.'});const sanction=await store.get('sanction:'+req.account);const id='appeal:'+Date.now()+':'+crypto.randomBytes(5).toString('hex');const appeal={username:req.account,detail,createdAt:now(),status:'open',sanction:sanction||null};await store.create(id,appeal);res.json({ok:true,id,appeal});}catch(e){res.status(503).json({ok:false,error:'İtiraz kaydedilemedi.'});}});
+app.get('/api/account/appeals',authRequired,async(req,res)=>{try{const rows=await store.list('appeal:');res.json({ok:true,appeals:rows.filter(r=>r.payload?.username===req.account).map(r=>({id:r.id,...r.payload})).sort((a,b)=>b.createdAt-a.createdAt)});}catch(e){res.status(503).json({ok:false,error:'İtirazlar alınamadı.'});}});
+app.get('/api/admin/appeals',adminOnly,async(_req,res)=>{try{const rows=await store.list('appeal:');res.json({ok:true,appeals:rows.map(r=>({id:r.id,...r.payload})).sort((a,b)=>b.createdAt-a.createdAt).slice(0,200)});}catch(e){res.status(503).json({ok:false,error:'İtirazlar alınamadı.'});}});
+app.patch('/api/admin/appeals/:id',adminOnly,async(req,res)=>{try{const id=String(req.params.id||'');if(!id.startsWith('appeal:'))return res.status(400).json({ok:false,error:'Geçersiz itiraz.'});const a=await store.get(id);if(!a)return res.status(404).json({ok:false,error:'İtiraz bulunamadı.'});a.status=['reviewing','accepted','rejected'].includes(req.body?.status)?req.body.status:'reviewing';a.moderatorNote=String(req.body?.note||'').replace(/[<>\x00-\x1f]/g,' ').slice(0,500);a.reviewedAt=now();a.moderator='admin';if(a.status==='accepted'){await store.del('sanction:'+a.username);a.sanctionLifted=true;}await store.put(id,a);res.json({ok:true,appeal:{id,...a}});}catch(e){res.status(503).json({ok:false,error:'İtiraz güncellenemedi.'});}});
+app.post('/api/admin/sanctions',adminOnly,async(req,res)=>{try{const username=accountName(req.body?.username),type=['warning','mute','ban'].includes(req.body?.type)?req.body.type:'warning';if(!validAccount(username))return res.status(400).json({ok:false,error:'Geçersiz kullanıcı adı.'});const minutes=Math.max(0,Math.min(43200,Number(req.body?.minutes)||0));const sanction={username,type,reason:String(req.body?.reason||'').replace(/[<>\x00-\x1f]/g,' ').slice(0,500),createdAt:now(),expiresAt:minutes?now()+minutes*60000:0,moderator:'admin'};await store.put('sanction:'+username,sanction);res.json({ok:true,sanction});}catch(e){res.status(503).json({ok:false,error:'Ceza uygulanamadı.'});}});
+app.get('/api/admin/sanctions',adminOnly,async(_req,res)=>{try{const rows=await store.list('sanction:');res.json({ok:true,sanctions:rows.map(r=>r.payload).filter(Boolean)});}catch(e){res.status(503).json({ok:false,error:'Cezalar alınamadı.'});}});
+app.delete('/api/admin/sanctions/:username',adminOnly,async(req,res)=>{try{const username=accountName(req.params.username);await store.del('sanction:'+username);res.json({ok:true});}catch(e){res.status(503).json({ok:false,error:'Ceza kaldırılamadı.'});}});
+
+app.post('/api/account/shop/buy',authRequired,async(req,res)=>{try{const id=String(req.body?.id||''),item=SHOP_ITEMS.find(x=>x.id===id),a=await store.get('account:'+req.account);if(!item||!a)return res.status(400).json({ok:false,error:'Ürün bulunamadı.'});a.cosmetics=a.cosmetics||{owned:['skin-0','hat-0'],equipped:{}};a.cosmetics.owned=a.cosmetics.owned||[];if(a.cosmetics.owned.includes(id))return res.status(409).json({ok:false,error:'Bu ürün zaten sende.'});const xp=Number(a.stats?.xp)||0;if(xp<item.price)return res.status(400).json({ok:false,error:'Yeterli XP yok.'});a.stats.xp=xp-item.price; a.cosmetics.owned.push(id);await store.put('account:'+req.account,a);res.json({ok:true,xp:a.stats.xp,owned:a.cosmetics.owned});}catch(e){res.status(503).json({ok:false,error:'Satın alma tamamlanamadı.'});}});
+app.post('/api/reports',async(req,res)=>{try{if(apiLimited(req,8))return res.status(429).json({ok:false,error:'Çok fazla rapor. Daha sonra dene.'});const category=['cheating','harassment','inappropriate','bug','other'].includes(req.body?.category)?req.body.category:'other';const target=String(req.body?.target||'').replace(/[<>\x00-\x1f]/g,'').slice(0,32);const detail=String(req.body?.detail||'').replace(/[<>\x00-\x1f]/g,'').slice(0,500);if(!detail)return res.status(400).json({ok:false,error:'Açıklama gerekli.'});const id='report:'+Date.now()+':'+crypto.randomBytes(5).toString('hex');await store.create(id,{category,target,detail,createdAt:Date.now(),status:'open',reporter:tokenUser(req)||'guest'});res.json({ok:true,id});}catch(e){res.status(503).json({ok:false,error:'Rapor kaydedilemedi.'});}});
 app.get('/api/account/friends',authRequired,async(req,res)=>{try{const rows=await store.list('friend:'+req.account+':');const friends=[];for(const r of rows){const u=r.payload?.username;if(u&&await store.get('account:'+u))friends.push({username:u,since:r.payload.since});}res.json({ok:true,friends});}catch(e){res.status(503).json({ok:false,error:'Arkadaş listesi alınamadı.'});}});
 app.post('/api/account/friends',authRequired,async(req,res)=>{if(apiLimited(req,20))return res.status(429).json({ok:false,error:'Çok fazla istek. Biraz bekle.'});try{const friend=accountName(req.body?.username);if(!validAccount(friend)||friend===req.account)return res.status(400).json({ok:false,error:'Geçerli bir farklı kullanıcı adı gir.'});const target=await store.get('account:'+friend);if(!target)return res.status(404).json({ok:false,error:'Bu hesap bulunamadı.'});if(await store.get('friend:'+req.account+':'+friend))return res.status(409).json({ok:false,error:'Zaten arkadaşsınız.'});const id='friend-request:to:'+friend+':'+req.account;if(await store.get(id))return res.status(409).json({ok:false,error:'İstek zaten gönderilmiş.'});await store.put(id,{from:req.account,to:friend,createdAt:Date.now()});res.json({ok:true,username:friend,requestSent:true});}catch(e){res.status(503).json({ok:false,error:'Arkadaş eklenemedi.'});}});
 app.delete('/api/account/friends/:username',authRequired,async(req,res)=>{const friend=accountName(req.params.username);await store.del('friend:'+req.account+':'+friend);await store.del('friend:'+friend+':'+req.account);res.json({ok:true});});
@@ -157,18 +184,16 @@ app.get('/api/rooms', (req, res) => {
 });
 
 const COL = ['#ef476f','#118ab2','#06d6a0','#ffd166','#9b5de5','#f77f00','#4cc9f0','#ff99c8','#a7c957','#e9ecef'];
-const ROOMS = [['Ana Kontrol',750,60,500,340],['Güvenlik',1450,120,300,240],['Medikal',350,120,280,240],['Motor',60,500,280,300],['Elektrik',450,900,320,280],['Depo',850,880,340,340],['Yönetim',1180,580,300,220],['Reaktör',1500,900,300,260],['Haberleşme',1700,500,260,300],['Laboratuvar',700,450,240,200],['Yaşam Alanları',1120,420,250,150],['Hava Kilidi',50,80,250,260],['Gözlem Güvertesi',1760,70,240,220],['Biyoloji Serası',50,1090,300,160],['Kargo Ek Deposu',1780,1050,220,170]];
-const HALLS = [[620,195,140,90],[1240,195,220,90],[440,350,90,290],[330,550,200,90],[150,790,90,300],[150,990,310,90],[955,390,90,500],[1040,640,150,90],[1600,350,90,300],[1600,560,110,90],[1710,790,80,120],[1470,620,150,90],[760,1000,100,90],[1180,1020,330,90],[900,520,100,80],[1040,500,110,90],[250,190,100,90],[1650,170,110,90],[150,1040,90,100],[1800,900,90,160]];
-const AREA = ROOMS.map(r => r.slice(1)).concat(HALLS);
-const SPOTS = [[800,100,0],[1700,160,1],[390,160,2],[100,540,1],[100,760,4],[730,940,5],[890,1180,6],[1440,620,7],[1760,1120,8],[1920,760,9],[900,180,0],[1580,180,3],[500,1080,2],[1800,600,4],[1120,900,5]];
-const VENTS = [{x:400,y:320},{x:500,y:940},{x:1500,y:320},{x:1910,y:550},{x:1220,y:620}], LINK = [1,0,3,4,2];
-const TABLE = {x:1000,y:230}, PANEL = {x:500,y:1140}, RP = [{x:150,y:650},{x:1830,y:650}];
+const mapFor=id=>getMap(id);
+const ROOMS=getMap('orbital').rooms, HALLS=getMap('orbital').halls;
+const LINK=[1,0,3,4,2];
+const panelFor=id=>{const p=mapFor(id).panel;return {x:p[0],y:p[1]};};
 const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 const P = (x,y) => ({x,y});
-const inA = (x,y) => AREA.some(r => x>=r[0]&&y>=r[1]&&x<=r[0]+r[2]&&y<=r[1]+r[3]);
-const walk = (x,y) => [-11,11].every(a => [-11,11].every(b => inA(x+a,y+b)));
-const walkPath = (a,b) => { const d=dist(a,b),steps=Math.max(1,Math.ceil(d/10)); for(let i=1;i<=steps;i++){const t=i/steps;if(!walk(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t))return false;} return true; };
-const DOOR_LINES = [{x:620,y1:195,y2:285},{x:1240,y1:195,y2:285},{x:1600,y1:350,y2:560},{x:440,y1:350,y2:640},{x:955,y1:390,y2:890}];
+const inA = (x,y,mapId='orbital') => {const m=mapFor(mapId);return m.rooms.some(r=>x>=r[1]&&y>=r[2]&&x<=r[1]+r[3]&&y<=r[2]+r[4])||m.halls.some(r=>x>=r[0]&&y>=r[1]&&x<=r[0]+r[2]&&y<=r[1]+r[3]);};
+const walk = (x,y,mapId='orbital') => [-11,11].every(a=>[-11,11].every(b=>inA(x+a,y+b,mapId)));
+const walkPath = (a,b,mapId='orbital') => {const d=dist(a,b),steps=Math.max(1,Math.ceil(d/10));for(let i=1;i<=steps;i++){const t=i/steps;if(!walk(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,mapId))return false;}return true;};
+const DOOR_LINES=[{x:620,y1:195,y2:285},{x:1240,y1:195,y2:285},{x:1600,y1:350,y2:560},{x:440,y1:350,y2:640},{x:955,y1:390,y2:890}];
 function doorBlocked(a,b){return DOOR_LINES.some(d=>((a.x<d.x&&b.x>=d.x)||(a.x>=d.x&&b.x<d.x))&&Math.max(Math.min(a.y,b.y),d.y1)<Math.min(Math.max(a.y,b.y),d.y2));}
 const rooms = new Map();
 const voiceDistance = 560;
@@ -182,7 +207,7 @@ function acousticGain(room, idA, a, idB, b) {
   const distanceGain=Math.max(0,Math.min(1,(voiceDistance-d)/440));
   // Ray sample the walkable map union. Each contiguous non-walkable span is a wall crossing.
   const steps=Math.max(2,Math.ceil(d/22)); let blocked=false, wallCrossings=0, blockedRun=0, maxBlockedRun=0;
-  for(let i=1;i<steps;i++){const t=i/steps,open=inA(first.x+(second.x-first.x)*t,first.y+(second.y-first.y)*t);
+  for(let i=1;i<steps;i++){const t=i/steps,open=inA(first.x+(second.x-first.x)*t,first.y+(second.y-first.y)*t,room.G.cfg.mapId);
     if(!open){blockedRun++;maxBlockedRun=Math.max(maxBlockedRun,blockedRun);if(!blocked){wallCrossings++;blocked=true;}}
     else {blocked=false;blockedRun=0;}
   }
@@ -203,10 +228,10 @@ function hashRoomPassword(password){const salt=crypto.randomBytes(16);const deri
 function verifyRoomPassword(password,stored){try{const [saltHex,hashHex]=String(stored).split(':');const actual=crypto.scryptSync(String(password),Buffer.from(saltHex,'hex'),32);const expected=Buffer.from(hashHex,'hex');return expected.length===actual.length&&crypto.timingSafeEqual(actual,expected);}catch(_){return false;}}
 const cleanName = s => String(s||'').replace(/[\u0000-\u001f<>]/g,'').trim().slice(0,12);
 const createLog = new Map();
-const setLook = (p,l) => { l=l&&typeof l==='object'?l:{}; p.h=Number.isInteger(l.h)&&l.h>=0&&l.h<6?l.h:0; p.v=Number.isInteger(l.v)&&l.v>=0&&l.v<5?l.v:0; p.skin=Number.isInteger(l.skin)&&l.skin>=0&&l.skin<15?l.skin:0; p.accessory=Number.isInteger(l.accessory)&&l.accessory>=0&&l.accessory<8?l.accessory:0; };
+const setLook = (p,l) => { l=l&&typeof l==='object'?l:{}; p.h=Number.isInteger(l.h)&&l.h>=0&&l.h<6?l.h:0; p.v=Number.isInteger(l.v)&&l.v>=0&&l.v<5?l.v:0; p.skin=Number.isInteger(l.skin)&&l.skin>=0&&l.skin<15?l.skin:0; p.accessory=Number.isInteger(l.accessory)&&l.accessory>=0&&l.accessory<8?l.accessory:0;p.trail=l.trail===true; };
 
 function makeRoom(code) {
-  const G = { code, phase:'lobby', players:{}, hostId:null, bodies:[], lights:false, oxygenEnd:0, camerasUntil:0, votes:{}, chat:[], lobbyChat:[], seq:0, pid:0, cfg:{imp:0,cd:25,meet:60,spd:1,maxPlayers:10,taskCount:4,privacy:'public'}, passwordHash:null, comms:false, doorsUntil:0, tally:[], end:0, createdAt:now(), lastEmpty:now(), sab:0, win:null };
+  const G = { code, replay:[], mapId:'orbital', phase:'lobby', players:{}, hostId:null, bodies:[], lights:false, oxygenEnd:0, camerasUntil:0, votes:{}, chat:[], lobbyChat:[], seq:0, pid:0, cfg:{imp:0,cd:25,meet:60,spd:1,maxPlayers:10,taskCount:4,privacy:'public',mapId:'orbital',bots:0}, passwordHash:null, comms:false, doorsUntil:0, tally:[], end:0, createdAt:now(), lastEmpty:now(), sab:0, win:null };
   const room = { G, owners:new Map(), sockets:new Map(), banned:new Set(), inviteTokens:new Map(), lastStateAt:0, lastPersistAt:0, acousticCache:new Map() };
   rooms.set(code, room);
   return room;
@@ -234,24 +259,28 @@ async function restoreRedisRooms() {
   } while(cursor!=='0');
 }
 if(redis)redis.connect().then(restoreRedisRooms).then(()=>{redisRestoreReady=true;console.log('Redis oda snapshotları hazır.');}).catch(e=>{redisRestoreReady=true;console.error('Redis oda servisi kullanılamıyor; geçici RAM modu:',e.message);});
-function spawn(p) { const a=Math.random()*Math.PI*2; p.x=1000+Math.cos(a)*90; p.y=230+Math.sin(a)*90; p.tp++; }
+function spawn(p, mapId='orbital') { const m=mapFor(mapId),a=Math.random()*Math.PI*2,c=m.table; p.x=c[0]+Math.cos(a)*55; p.y=c[1]+Math.sin(a)*55; p.tp++; }
 function addPlayer(room,id,name,look) {
   const G=room.G, used=Object.values(G.players).map(p=>p.c);
   room.lastEmpty=0;
-  G.players[id]={name:cleanName(name)||'Oyuncu',off:0,h:0,v:0,eu:0,emo:-1,eat:0,st:{w:0,g:0,k:0,t:0},c:COL.findIndex((_,i)=>!used.includes(i)),role:'c',alive:true,shown:false,tp:0,tasks:[],done:[],b:0,at:now(),chat:0,last:0,em:1,cd:now()+15000};
-  setLook(G.players[id],look);spawn(G.players[id]);
+  G.players[id]={name:cleanName(name)||'Oyuncu',off:0,h:0,v:0,eu:0,emo:-1,eat:0,st:{w:0,g:0,k:0,t:0},c:COL.findIndex((_,i)=>!used.includes(i)),role:'c',teamRole:'Crewmate',alive:true,shown:false,tp:0,tasks:[],done:[],b:0,at:now(),chat:0,last:0,em:1,cd:now()+15000};
+  setLook(G.players[id],look);spawn(G.players[id],G.cfg.mapId);
 }
 function sendEvent(room,id,k) { const s=room.sockets.get(id); if(s?.connected)s.emit('gameEvent',k); }
 function resetLobby(room) {
-  const G=room.G; G.phase='lobby'; G.votes={}; G.chat=[]; G.bodies=[]; G.lights=false; G.react=null; G.comms=false; G.doorsUntil=0; G.oxygenEnd=0; G.camerasUntil=0; G.win=null; G.text=''; G.out=null;
-  for(const p of Object.values(G.players)){p.role='c';p.alive=true;p.shown=false;p.done=[];p.tasks=[];p.em=1;spawn(p);}
+  const G=room.G;for(const [id,p] of Object.entries(G.players))if(p.bot)delete G.players[id];G.replay=[]; G.phase='lobby'; G.votes={}; G.chat=[]; G.bodies=[]; G.lights=false; G.react=null; G.comms=false; G.doorsUntil=0; G.oxygenEnd=0; G.camerasUntil=0; G.win=null; G.text=''; G.out=null;
+  for(const p of Object.values(G.players)){p.role='c';p.alive=true;p.shown=false;p.done=[];p.tasks=[];p.em=1;spawn(p,G.cfg.mapId);}
 }
 function startGame(room,id) {
   const G=room.G;
   if(id!==G.hostId || G.phase!=='lobby') return;
-  const ids=Object.keys(G.players); if(ids.length<4)return;
+  const ids=Object.keys(G.players);
+  const botCount=Math.min(G.cfg.bots||0,Math.max(0,(G.cfg.maxPlayers||10)-ids.length));
+  if(ids.length+botCount<4)return;
+  for(let bi=0;bi<botCount;bi++){const bid='bot'+(++G.pid);addPlayer(room,bid,['Nova','Pulsar','Comet','Quasar'][bi]+' · Bot',{});G.players[bid].bot=true;ids.push(bid);}
+  G.replay=[];
   const maxImp=Math.max(1,Math.floor((ids.length-1)/2)), nImp=G.cfg.imp?Math.min(G.cfg.imp,maxImp):(ids.length>=7?2:1), impostors=shuffle(ids).slice(0,nImp);
-  for(const pid of ids){const p=G.players[pid];spawn(p);Object.assign(p,{role:impostors.includes(pid)?'i':'c',alive:true,shown:false,cctvUntil:0,em:1,cd:now()+15000,done:[],tasks:shuffle(SPOTS.map((_,i)=>i)).slice(0,G.cfg.taskCount||4)});}
+  const specialRoles=shuffle(['Doctor','Detective','Engineer','Security','Hacker']);let specialIndex=0;for(const pid of ids){const p=G.players[pid];spawn(p,G.cfg.mapId);const isImp=impostors.includes(pid);Object.assign(p,{role:isImp?'i':'c',teamRole:isImp?'Sabotajcı':(specialRoles[specialIndex++]||'Crewmate'),abilityUsed:false,alive:true,shown:false,cctvUntil:0,em:1,cd:now()+15000,done:[],tasks:shuffle(mapFor(G.cfg.mapId).spots.map((_,i)=>i)).slice(0,G.cfg.taskCount||4)});}
   Object.assign(G,{matchId:crypto.randomUUID(),matchStartedAt:now(),resultRecordedAt:null,resultAttemptAt:0,resultWritePending:false,phase:'play',comms:false,doorsUntil:0,oxygenEnd:0,camerasUntil:0,bodies:[],lights:false,sab:now()+20000,round:++G.seq,votes:{},chat:[],tally:[],react:null,win:null});
 }
 function meeting(room,why) {
@@ -272,32 +301,35 @@ function act(room,id,m) {
   if(m.t==='pos'){
     p.b=Math.min(160,p.b+(t-p.at)*0.27*G.cfg.spd);p.at=t;
     if(!Number.isFinite(m.x)||!Number.isFinite(m.y)||m.tp!==p.tp)return;
-    const d=dist(p,m); if(d<=p.b&&(!p.alive||walkPath(p,m))&&(!(G.doorsUntil>t)||!doorBlocked(p,m))){p.b-=d;p.x=m.x;p.y=m.y;}
+    const d=dist(p,m); if(d<=p.b&&(!p.alive||walkPath(p,m,G.cfg.mapId))&&(!(G.doorsUntil>t)||!doorBlocked(p,m))){p.b-=d;p.x=m.x;p.y=m.y;}
   }
   if(m.t==='emo'&&p.alive&&Number.isInteger(m.k)&&m.k>=0&&m.k<6&&t-p.eat>1500){p.emo=m.k;p.eu=t+3000;p.eat=t;}
-  if(m.t==='task'){const s=SPOTS[m.i];if(Number.isInteger(m.i)&&s&&p.role==='c'&&p.tasks.includes(m.i)&&!p.done.includes(m.i)&&!G.comms&&dist(p,P(s[0],s[1]))<90&&t-p.last>1500){p.done.push(m.i);p.last=t;p.st.t++;}}
+  if(m.t==='task'){const s=mapFor(G.cfg.mapId).spots[m.i];if(Number.isInteger(m.i)&&s&&p.role==='c'&&p.tasks.includes(m.i)&&!p.done.includes(m.i)&&!G.comms&&dist(p,P(s[0],s[1]))<90&&t-p.last>1500){p.done.push(m.i);p.last=t;p.st.t++;}}
   if(!p.alive)return;
   if(m.t==='kill'&&imp&&t>=p.cd){
-    const targetId=Object.keys(G.players).filter(k=>{const q=G.players[k];return q.alive&&q.role!=='i'&&dist(p,q)<80&&walkPath(p,q);}).sort((a,b)=>dist(p,G.players[a])-dist(p,G.players[b]))[0];
+    const targetId=Object.keys(G.players).filter(k=>{const q=G.players[k];return q.alive&&q.role!=='i'&&dist(p,q)<80&&walkPath(p,q,G.cfg.mapId);}).sort((a,b)=>dist(p,G.players[a])-dist(p,G.players[b]))[0];
     if(targetId){const q=G.players[targetId];q.alive=false;G.bodies.push({x:q.x,y:q.y,c:q.c});p.cd=t+G.cfg.cd*1000;p.st.k++;sendEvent(room,targetId,'dead');sendEvent(room,id,'kill');}
   }
   if(m.t==='report'&&G.bodies.some(b=>dist(p,b)<100))meeting(room,p.name+' bir enkaz buldu!');
-  if(m.t==='em'&&p.em&&!G.lights&&!G.react&&dist(p,TABLE)<100){p.em=0;meeting(room,p.name+' toplantı çağırdı!');}
-  if(m.t==='vent'&&imp){const i=VENTS.findIndex(v=>dist(p,v)<60);if(i>=0){Object.assign(p,VENTS[LINK[i]]);p.tp++;p.b=0;sendEvent(room,id,'vent');}}
+  if(m.t==='em'&&p.em&&!G.lights&&!G.react&&dist(p,{x:mapFor(G.cfg.mapId).table[0],y:mapFor(G.cfg.mapId).table[1]})<100){p.em=0;meeting(room,p.name+' toplantı çağırdı!');}
+  if(m.t==='vent'&&(imp||p.teamRole==='Engineer')&&p.alive){const vents=mapFor(G.cfg.mapId).vents.map(([x,y])=>({x,y}));const i=vents.findIndex(v=>dist(p,v)<60);if(i>=0){Object.assign(p,vents[LINK[i]]);p.tp++;p.b=0;sendEvent(room,id,'vent');}}
+  if(m.t==='doctorRevive'&&p.role==='c'&&p.teamRole==='Doctor'&&!p.abilityUsed){const body=G.bodies.findIndex(b=>dist(p,b)<95);if(body>=0){const b=G.bodies.splice(body,1)[0],target=Object.values(G.players).find(q=>!q.alive&&q.role==='c'&&Math.hypot(q.x-b.x,q.y-b.y)<35);if(target){target.alive=true;target.shown=false;target.x=b.x;target.y=b.y;p.abilityUsed=true;}}}
+  if(m.t==='detectiveScan'&&p.role==='c'&&p.teamRole==='Detective'&&!p.abilityUsed){const target=G.players[m.id];if(target&&target!==p&&dist(p,target)<150){p.abilityUsed=true;sendEvent(room,id,target.role==='i'?'scan-suspect':'scan-clear');}}
+  if(m.t==='hackerPulse'&&p.role==='c'&&p.teamRole==='Hacker'&&!p.abilityUsed&&dist(p,panelFor(G.cfg.mapId))<130){p.abilityUsed=true;G.comms=false;G.camerasUntil=0;G.doorsUntil=0;}
   if(m.t==='comms'&&imp&&!G.lights&&!G.react&&!G.comms&&!(G.doorsUntil>t)&&t>=G.sab){G.comms=true;G.sab=t+45000;for(const pid of Object.keys(G.players))sendEvent(room,pid,'comms');}
-  if(m.t==='fixComms'&&G.comms&&dist(p,PANEL)<100){G.comms=false;G.sab=t+35000;}
+  if(m.t==='fixComms'&&G.comms&&dist(p,panelFor(G.cfg.mapId))<100){G.comms=false;G.sab=t+35000;}
   if(m.t==='doors'&&imp&&!G.lights&&!G.react&&!G.comms&&t>=G.sab){G.doorsUntil=t+18000;G.sab=t+45000;for(const pid of Object.keys(G.players))sendEvent(room,pid,'doors');}
-  if(m.t==='fixDoors'&&G.doorsUntil>t&&dist(p,PANEL)<100)G.doorsUntil=0;
+  if(m.t==='fixDoors'&&G.doorsUntil>t&&dist(p,panelFor(G.cfg.mapId))<100)G.doorsUntil=0;
   if(m.t==='oxygen'&&imp&&!G.lights&&!G.react&&!G.comms&&t>=G.sab&&!G.oxygenEnd){G.oxygenEnd=t+30000;G.sab=t+45000;for(const pid of Object.keys(G.players))sendEvent(room,pid,'oxygen');}
-  if(m.t==='fixOxygen'&&G.oxygenEnd>t&&dist(p,PANEL)<100)G.oxygenEnd=0;
+  if(m.t==='fixOxygen'&&G.oxygenEnd>t&&dist(p,panelFor(G.cfg.mapId))<100)G.oxygenEnd=0;
   if(m.t==='cameras'&&imp&&!G.lights&&!G.react&&!G.comms&&t>=G.sab&&!G.camerasUntil){G.camerasUntil=t+40000;G.sab=t+45000;for(const pid of Object.keys(G.players))sendEvent(room,pid,'cameras');}
   if(m.t==='fixCameras'&&G.camerasUntil>t&&dist(p,P(1500,220))<110)G.camerasUntil=0;
-  if(m.t==='cctv'&&p.role==='c'&&dist(p,P(1500,220))<110&&!G.camerasUntil)p.cctvUntil=t+20000;
+  if(m.t==='cctv'&&p.role==='c'&&(p.teamRole==='Security'||p.teamRole==='Crewmate')&&dist(p,P(1500,220))<110&&!G.camerasUntil)p.cctvUntil=t+(p.teamRole==='Security'?45000:20000);
   if(m.t==='cctvOff')p.cctvUntil=0;
   if(m.t==='sab2'&&imp&&!G.lights&&!G.react&&t>=G.sab){G.react={end:t+30000,h:[0,0]};for(const pid of Object.keys(G.players))sendEvent(room,pid,'alarm');}
   if(m.t==='rfix'&&G.react&&(m.i===0||m.i===1)&&dist(p,RP[m.i])<90)G.react.h[m.i]=t;
   if(m.t==='sab'&&imp&&!G.lights&&!G.react&&t>=G.sab){G.lights=true;for(const pid of Object.keys(G.players))sendEvent(room,pid,'dark');}
-  if(m.t==='fix'&&G.lights&&dist(p,PANEL)<90){G.lights=false;G.sab=t+40000;}
+  if(m.t==='fix'&&G.lights&&dist(p,panelFor(G.cfg.mapId))<90){G.lights=false;G.sab=t+40000;}
 }
 function progress(G){let d=0,total=0;for(const p of Object.values(G.players))if(p.role==='c'&&p.tasks.length&&!p.left){d+=p.done.length;total+=p.tasks.length;}return total?d/total:0;}
 function winner(G){const alive=Object.values(G.players).filter(p=>p.alive),imps=alive.filter(p=>p.role==='i').length;return !imps?'c':imps>=alive.length-imps?'i':progress(G)>=1?'c':null;}
@@ -316,15 +348,16 @@ async function recordMatchResults(G) {
     for(const [k,v] of Object.entries(delta))account.stats[k]=(Number(account.stats[k])||0)+v;
     account.stats.level=Math.max(1,Math.floor((account.stats.xp||0)/500)+1);
     await store.put('account:'+p.account,account);
-    await store.create(ledger,{matchId:G.matchId,username:p.account,won,role:p.role,duration,delta,finishedAt:G.matchFinishedAt||now()});
+    await store.create(ledger,{matchId:G.matchId,username:p.account,won,role:p.role,teamRole:p.teamRole,duration,delta,finishedAt:G.matchFinishedAt||now()});
   }
+  if(G.matchId&&G.replay?.length){try{await store.put('replay:'+G.matchId,{matchId:G.matchId,finishedAt:G.matchFinishedAt||now(),frames:G.replay.slice(-900),players:Object.values(G.players).map(p=>({name:p.name,role:p.role,teamRole:p.teamRole}))});}catch(e){console.warn('Replay kaydı yazılamadı:',e.message);}}
   G.resultRecordedAt=now();
 }
 function view(room,id){
   const G=room.G,me=G.players[id]; if(!me)return null;
   const all=G.phase!=='play'||!me.alive,players={};
   for(const k of Object.keys(G.players)){const q=G.players[k],see=k===id||all||(dist(me,q)<420&&q.alive);
-    players[k]={name:q.name,c:q.c,alive:q.alive||!(q.shown||all||me.role==='i'),imp:(k===id||me.role==='i'||G.phase==='end')&&q.role==='i',x:see?q.x:null,y:see?q.y:null,voted:!!G.votes?.[k],host:k===G.hostId,off:!!q.off,h:q.h,v:q.v,skin:q.skin||0,accessory:q.accessory||0,st:q.st,emo:see&&q.eu>now()?q.emo:-1};
+    players[k]={name:q.name,c:q.c,alive:q.alive||!(q.shown||all||me.role==='i'),imp:(k===id||me.role==='i'||G.phase==='end')&&q.role==='i',teamRole:k===id?q.teamRole:(G.phase==='end'?q.teamRole:undefined),x:see?q.x:null,y:see?q.y:null,voted:!!G.votes?.[k],host:k===G.hostId,off:!!q.off,h:q.h,v:q.v,skin:q.skin||0,accessory:q.accessory||0,trail:!!q.trail,st:q.st,emo:see&&q.eu>now()?q.emo:-1};
   }
   // Send only an audio attenuation value, never hidden player coordinates.
   const voiceLevels = {};
@@ -337,7 +370,7 @@ function view(room,id){
     {name:'Güvenlik',x:1600,y:220},{name:'Medikal',x:490,y:240},
     {name:'Reaktör',x:1650,y:1030},{name:'Kargo',x:1900,y:1120}
   ].map((cam,index)=>({index,name:cam.name,players:Object.entries(G.players).filter(([pid,q])=>q.alive&&Math.hypot(q.x-cam.x,q.y-cam.y)<260).map(([pid,q])=>({name:q.name,x:Math.round((q.x-cam.x+260)/520*100),y:Math.round((q.y-cam.y+260)/520*100),color:q.c}))})):null;
-  return {phase:G.phase,round:G.round,players,voiceLevels,cameraFeed,cctvRemaining:me.cctvUntil>now()?Math.ceil((me.cctvUntil-now())/1000):0,host:G.hostId===id,bodies:(G.bodies||[]).filter(b=>all||dist(me,b)<420),lights:G.lights,comms:!!G.comms,oxygen:Math.max(0,Math.ceil((G.oxygenEnd-now())/1000)),cameras:Math.max(0,Math.ceil((G.camerasUntil-now())/1000)),doors:Math.max(0,Math.ceil(((G.doorsUntil||0)-now())/1000)),roomOptions:{password:!!room.passwordHash,cfg:G.cfg},text:G.text,out:G.out,win:G.win,chat:G.chat,lobbyChat:G.phase==='lobby'?G.lobbyChat:undefined,cfg:G.cfg,tally:G.tally,rx:G.react?Math.max(0,Math.ceil((G.react.end-now())/1000)):0,rh:G.react?G.react.h.map(x=>now()-x<2500):[false,false],left:Math.max(0,Math.ceil((G.end-now())/1000)),prog:progress(G),me:{id,tp:me.tp,x:me.x,y:me.y,tasks:me.tasks,done:me.done||[],em:me.em,voted:!!G.votes?.[id],cd:Math.max(0,Math.ceil((me.cd-now())/1000)),sab:Math.max(0,Math.ceil((G.sab-now())/1000))}};
+  return {phase:G.phase,round:G.round,matchId:G.matchId||null,players,voiceLevels,cameraFeed,cctvRemaining:me.cctvUntil>now()?Math.ceil((me.cctvUntil-now())/1000):0,host:G.hostId===id,bodies:(G.bodies||[]).filter(b=>all||dist(me,b)<420),lights:G.lights,comms:!!G.comms,oxygen:Math.max(0,Math.ceil((G.oxygenEnd-now())/1000)),cameras:Math.max(0,Math.ceil((G.camerasUntil-now())/1000)),doors:Math.max(0,Math.ceil(((G.doorsUntil||0)-now())/1000)),mapId:G.cfg.mapId||'orbital',mapName:mapFor(G.cfg.mapId).name,roomOptions:{password:!!room.passwordHash,cfg:G.cfg},text:G.text,out:G.out,win:G.win,chat:G.chat,lobbyChat:G.phase==='lobby'?G.lobbyChat:undefined,cfg:G.cfg,tally:G.tally,rx:G.react?Math.max(0,Math.ceil((G.react.end-now())/1000)):0,rh:G.react?G.react.h.map(x=>now()-x<2500):[false,false],left:Math.max(0,Math.ceil((G.end-now())/1000)),prog:progress(G),me:{id,role:me.teamRole,abilityUsed:!!me.abilityUsed,tp:me.tp,x:me.x,y:me.y,tasks:me.tasks,done:me.done||[],em:me.em,voted:!!G.votes?.[id],cd:Math.max(0,Math.ceil((me.cd-now())/1000)),sab:Math.max(0,Math.ceil((G.sab-now())/1000))}};
 }
 function dropPlayer(room,id) {
   const G=room.G; room.sockets.delete(id); const p=G.players[id]; if(!p)return;
@@ -345,10 +378,36 @@ function dropPlayer(room,id) {
   else if(G.phase==='play'||G.phase==='meet'){p.left=true;if(p.alive){p.alive=false;p.shown=true;if(G.phase==='play')G.bodies.push({x:p.x,y:p.y,c:p.c});}delete G.votes[id];}
   else {delete G.players[id];delete G.votes[id];}
   if(G.hostId===id){const next=Object.keys(G.players).find(pid=>room.sockets.get(pid)?.connected);G.hostId=next||null; if(next)room.sockets.get(next)?.emit('hostChanged');}
+  if(![...room.sockets.values()].some(s=>s.connected)){for(const pid of Object.keys(G.players))delete G.players[pid];G.hostId=null;room.lastEmpty=now();}
   if(!Object.keys(G.players).length)G.lastEmpty=now();
+}
+function botWaypoint(G,p,target,t){const old=p.botPathTarget;if(!p.botWaypoint||!old||Math.hypot(old.x-target.x,old.y-target.y)>90||t-(p.botPathAt||0)>900){p.botWaypoint=nextWaypoint(p,target,(x,y)=>walk(x,y,G.cfg.mapId))||target;p.botPathTarget={x:target.x,y:target.y};p.botPathAt=t;}return p.botWaypoint;}
+function botThink(room,t){
+  const G=room.G;if(G.phase==='lobby'||G.phase==='end')return;
+  for(const [id,p] of Object.entries(G.players))if(p.bot){
+    if(G.phase==='meet'){
+      if(!p.alive)continue;
+      if(!G.votes[id]){const suspects=Object.entries(G.players).filter(([k,q])=>k!==id&&q.alive&&q.role==='i');G.votes[id]=suspects.length&&Math.random()<.55?suspects[0][0]:'skip';}
+      continue;
+    }
+    if(G.phase!=='play')continue;
+    if(p.role==='i'){
+      if(!p.alive)continue;
+      const target=Object.entries(G.players).filter(([k,q])=>k!==id&&q.alive&&q.role!=='i'&&!q.bot).sort((a,b)=>dist(p,a[1])-dist(p,b[1]))[0];
+      if(target){const q=target[1];const d=dist(p,q);if(d>45){const wp=botWaypoint(G,p,q,t);if(wp){const wd=dist(p,wp),step=Math.min(13,wd),nx=p.x+(wp.x-p.x)/Math.max(1,wd)*step,ny=p.y+(wp.y-p.y)/Math.max(1,wd)*step;if(walkPath(p,{x:nx,y:ny},G.cfg.mapId)){p.x=nx;p.y=ny;}}}else if(t>=p.cd){act(room,id,{t:'kill'});}}
+    } else {
+      const threat=Object.values(G.players).filter(q=>q.role==='i'&&q.alive).sort((a,b)=>dist(p,a)-dist(p,b))[0];
+      if(threat&&dist(p,threat)<210){const dx=p.x-threat.x,dy=p.y-threat.y,d=Math.max(1,Math.hypot(dx,dy));const escape={x:Math.max(40,Math.min(2050,p.x+dx/d*220)),y:Math.max(40,Math.min(1250,p.y+dy/d*220))};if(walk(escape.x,escape.y,G.cfg.mapId)){const wp=botWaypoint(G,p,escape,t),wd=dist(p,wp),step=Math.min(12,wd),nx=p.x+(wp.x-p.x)/Math.max(1,wd)*step,ny=p.y+(wp.y-p.y)/Math.max(1,wd)*step;if(walkPath(p,{x:nx,y:ny},G.cfg.mapId)){p.x=nx;p.y=ny;}continue;}}
+      const task=p.tasks.find(i=>!p.done.includes(i));if(task!==undefined){const spot=mapFor(G.cfg.mapId).spots[task],target={x:spot[0],y:spot[1]},d=dist(p,target);if(d>48){const wp=botWaypoint(G,p,target,t);if(wp){const wd=dist(p,wp),step=Math.min(12,wd),nx=p.x+(wp.x-p.x)/Math.max(1,wd)*step,ny=p.y+(wp.y-p.y)/Math.max(1,wd)*step;if(walkPath(p,{x:nx,y:ny},G.cfg.mapId)){p.x=nx;p.y=ny;}}}else if(t-(p.botTaskAt||0)>2200){p.done.push(task);p.st.t++;p.botTaskAt=t;}}
+      if(Math.random()<.0008&&G.bodies.some(b=>dist(p,b)<85))meeting(room,p.name+' bir enkaz buldu!');
+    }
+  }
 }
 function tick(room){
   const G=room.G,t=now();
+  if(G.phase==='play'||G.phase==='meet')botThink(room,t);
+  if(G.phase==='play'&&G.matchStartedAt&&t-(G.lastReplayAt||0)>1000){G.lastReplayAt=t;G.replay=G.replay||[];G.replay.push({at:t-G.matchStartedAt,phase:G.phase,players:Object.entries(G.players).map(([id,p])=>({id,name:p.name,x:Math.round(p.x),y:Math.round(p.y),alive:p.alive,role:p.role,teamRole:p.teamRole,done:p.done.length}))});if(G.replay.length>900)G.replay.shift();}
+
   for(const [pid,p] of Object.entries(G.players))if(p.off&&t-p.off>GRACE)dropPlayer(room,pid);
   if(G.phase==='meet'){
     const alive=Object.keys(G.players).filter(k=>G.players[k].alive);
@@ -359,7 +418,7 @@ function tick(room){
       if(out){out.alive=false;out.shown=true;}
       Object.assign(G,{phase:'res',end:t+5000,out:out?out.c:null,text:out?out.name+(out.role==='i'?' sabotajcıydı!':' sabotajcı değildi.'):'Kimse atılmadı.',bodies:[]});
     }
-  } else if(G.phase==='res'&&t>G.end){G.phase='play';for(const p of Object.values(G.players)){spawn(p);p.cd=t+15000;}}
+  } else if(G.phase==='res'&&t>G.end){G.phase='play';for(const p of Object.values(G.players)){spawn(p,G.cfg.mapId);p.cd=t+15000;}}
   if(G.phase==='play'){
     if(G.react&&G.react.h.every(x=>t-x<2500)){G.react=null;G.sab=t+40000;}
     G.win=winner(G)||(G.react&&t>G.react.end?'i':null)||(G.oxygenEnd&&t>G.oxygenEnd?'i':null);
@@ -394,15 +453,15 @@ io.on('connection',socket=>{
   }
   socket.data.lastActions=[];socket.data.packetTimes=[];
   socket.use((packet,next)=>{const t=now(),a=socket.data.packetTimes.filter(x=>t-x<1000);if(a.length>=90)return next(new Error('rate_limited'));a.push(t);socket.data.packetTimes=a;next();});
-  socket.on('joinRoom',(data={})=>{
+  socket.on('joinRoom',async(data={})=>{
     try{
       const tj=now();if(!redisRestoreReady)return socket.emit('roomError','Oda servisi hazırlanıyor, birkaç saniye sonra tekrar dene.');if(tj-(socket.data.lastJoin||0)<800)return;socket.data.lastJoin=tj;
-      const name=cleanName(data.name),key=String(data.key||'').slice(0,80);
+      const name=cleanName(data.name),key=String(data.key||'').slice(0,80);if(socket.data.account){const sanction=await store.get('sanction:'+socket.data.account);if(sanction?.type==='ban'&&(!sanction.expiresAt||sanction.expiresAt>Date.now()))return socket.emit('roomError','Hesabın moderasyon kararıyla geçici olarak engellendi. İtiraz için hesabını kullan.');if(sanction?.type==='mute'&&(!sanction.expiresAt||sanction.expiresAt>Date.now()))socket.data.muted=true;if(sanction?.expiresAt&&sanction.expiresAt<=Date.now())await store.del('sanction:'+socket.data.account);}
       if(!name||!key)return socket.emit('roomError','Ad ve cihaz anahtarı gerekli.');
       let room,code;
       let validRoomInvite=false;
       if(data.room){code=String(data.room).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);room=rooms.get(code);if(!room)return socket.emit('roomError','Oda bulunamadı veya sunucu yeniden başladı.');const inviteToken=String(data.inviteToken||'');const invitedAccount=inviteToken?room.inviteTokens.get(inviteToken):null;validRoomInvite=!!(socket.data.account&&invitedAccount?.username===socket.data.account&&invitedAccount.expiresAt>Date.now());const validPassword=!!(room.passwordHash&&verifyRoomPassword(data.password||'',room.passwordHash));if(room.passwordHash&&!validPassword&&!validRoomInvite)return socket.emit('roomError','Oda şifresi hatalı veya davet bağlantısı geçersiz.');if(room.G.cfg.privacy==='private'&&!room.passwordHash&&!validRoomInvite&&!room.owners.has(key))return socket.emit('roomError','Bu gizli odaya yalnızca arkadaş davetiyle katılabilirsin.');if(validRoomInvite)room.inviteTokens.delete(inviteToken);}
-      else {const ip=socket.handshake.address,l=(createLog.get(ip)||[]).filter(x=>tj-x<60000);if(l.length>=5)return socket.emit('roomError','Çok fazla oda kurdun, biraz bekle.');l.push(tj);createLog.set(ip,l);code=makeCode();room=makeRoom(code);const o=data.roomOptions||{};room.G.cfg.maxPlayers=[4,6,8,10].includes(Number(o.maxPlayers))?Number(o.maxPlayers):10;room.G.cfg.privacy=o.privacy==='private'?'private':'public';if(o.password)room.passwordHash=hashRoomPassword(String(o.password).slice(0,32));}
+      else {const ip=socket.handshake.address,l=(createLog.get(ip)||[]).filter(x=>tj-x<60000);if(l.length>=5)return socket.emit('roomError','Çok fazla oda kurdun, biraz bekle.');l.push(tj);createLog.set(ip,l);code=makeCode();room=makeRoom(code);const o=data.roomOptions||{};room.G.cfg.maxPlayers=[4,6,8,10].includes(Number(o.maxPlayers))?Number(o.maxPlayers):10;room.G.cfg.privacy=o.privacy==='private'?'private':'public';room.G.cfg.mapId=['orbital','cryos','nebula'].includes(o.mapId)?o.mapId:'orbital';room.G.cfg.bots=Math.max(0,Math.min(4,Number(o.bots)||0));if(o.password)room.passwordHash=hashRoomPassword(String(o.password).slice(0,32));}
       const G=room.G; if(room.banned.has(key))return socket.emit('roomError','Bu odadan çıkarıldın.');
       let id=room.owners.get(key);
       if(!id){if(G.phase!=='lobby'||Object.keys(G.players).length>=(G.cfg.maxPlayers||10))return socket.emit('roomError','Oda dolu ya da oyun başladı.');id=G.hostId?`p${++G.pid}`:'h';room.owners.set(key,id);addPlayer(room,id,name,data.look);if(socket.data.account){G.players[id].account=socket.data.account;G.players[id].name=cleanName(socket.data.accountProfile?.displayName)||name;}if(!G.hostId)G.hostId=id;}
@@ -455,14 +514,14 @@ io.on('connection',socket=>{
     if(!roomCode||!id)return;
     const room=rooms.get(roomCode);if(!room||room.sockets.get(id)!==socket)return;
     const t=now(),recent=socket.data.lastActions.filter(x=>t-x<1000);if(recent.length>35)return;recent.push(t);socket.data.lastActions=recent;
-    if(m&&typeof m==='object'&&JSON.stringify(m).length<1500)act(room,id,m);
+    if(m&&typeof m==='object'&&JSON.stringify(m).length<1500){if(socket.data.muted&&m.t==='chat')return;act(room,id,m);}
   });
   socket.on('startGame',()=>{const room=rooms.get(socket.data.roomCode);if(room)startGame(room,socket.data.playerId);});
-  socket.on('settings',s=>{const room=rooms.get(socket.data.roomCode);if(!room||room.G.hostId!==socket.data.playerId||room.G.phase!=='lobby'||!s||typeof s!=='object')return;const c=room.G.cfg,pick=(v,ok,d)=>ok.includes(v)?v:d;c.imp=pick(s.imp,[0,1,2],c.imp);c.cd=pick(s.cd,[15,25,40],c.cd);c.meet=pick(s.meet,[30,60,90],c.meet);c.spd=pick(s.spd,[0.8,1,1.25],c.spd);c.maxPlayers=pick(s.maxPlayers,[4,6,8,10],c.maxPlayers||10);c.taskCount=pick(s.taskCount,[4,5,6],c.taskCount||4);c.privacy=pick(s.privacy,['public','private'],c.privacy||'public');if(typeof s.password==='string'){const pw=s.password.slice(0,32);room.passwordHash=pw?hashRoomPassword(pw):null;}broadcast(room);});
+  socket.on('settings',s=>{const room=rooms.get(socket.data.roomCode);if(!room||room.G.hostId!==socket.data.playerId||room.G.phase!=='lobby'||!s||typeof s!=='object')return;const c=room.G.cfg,pick=(v,ok,d)=>ok.includes(v)?v:d;c.imp=pick(s.imp,[0,1,2],c.imp);c.cd=pick(s.cd,[15,25,40],c.cd);c.meet=pick(s.meet,[30,60,90],c.meet);c.spd=pick(s.spd,[0.8,1,1.25],c.spd);c.maxPlayers=pick(s.maxPlayers,[4,6,8,10],c.maxPlayers||10);c.taskCount=pick(s.taskCount,[4,5,6],c.taskCount||4);c.privacy=pick(s.privacy,['public','private'],c.privacy||'public');c.mapId=pick(s.mapId,['orbital','cryos','nebula'],c.mapId||'orbital');c.bots=pick(Number(s.bots),[0,1,2,3,4],c.bots||0);if(typeof s.password==='string'){const pw=s.password.slice(0,32);room.passwordHash=pw?hashRoomPassword(pw):null;}broadcast(room);});
   socket.on('kick',id=>{const room=rooms.get(socket.data.roomCode);if(!room||room.G.hostId!==socket.data.playerId||room.G.phase!=='lobby'||id===room.G.hostId||!room.G.players[id])return;for(const [k,v] of room.owners)if(v===id){room.banned.add(k);}const s=room.sockets.get(id);dropPlayer(room,id);if(s){s.emit('removed');s.disconnect(true);}broadcast(room);});
   socket.on('lobbyChat',m=>{
     const room=rooms.get(socket.data.roomCode),id=socket.data.playerId; if(!room||!id||room.sockets.get(id)!==socket)return;
-    const G=room.G,p=G.players[id],t=now(); if(!p||G.phase!=='lobby'||typeof m!=='string'||t-(p.lobbyAt||0)<700)return;
+    const G=room.G,p=G.players[id],t=now(); if(!p||socket.data.muted||G.phase!=='lobby'||typeof m!=='string'||t-(p.lobbyAt||0)<700)return;
     const text=m.replace(/[\u0000-\u001f]/g,' ').trim().slice(0,120); if(!text)return;
     p.lobbyAt=t; G.lobbyChat.push({n:p.name,c:p.c,m:text}); G.lobbyChat=G.lobbyChat.slice(-30); broadcast(room);
   });
