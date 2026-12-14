@@ -6,10 +6,10 @@ const fs=require('node:fs');
 const server=fs.readFileSync(require.resolve('../server'),'utf8');
 const client=fs.readFileSync(require.resolve('../public/index.html'),'utf8');
 
-test('three map layouts have unique geometry and all task locations are walkable',()=>{
- const ids=Object.keys(MAPS);assert.deepEqual(ids.sort(),['cryos','nebula','orbital']);
- const signatures=new Set(ids.map(id=>JSON.stringify(getMap(id).rooms)));assert.equal(signatures.size,3);
- for(const id of ids){const m=getMap(id),areas=[...m.rooms.map(r=>r.slice(1)),...m.halls];const inside=(x,y)=>areas.some(r=>x>=r[0]&&y>=r[1]&&x<=r[0]+r[2]&&y<=r[1]+r[3]);const walk=(x,y)=>[-11,11].every(a=>[-11,11].every(b=>inside(x+a,y+b)));assert.equal(m.spots.length,15);for(const [x,y] of m.spots){assert.ok(inside(x,y),`${id} task point ${x},${y}`);assert.ok(nextWaypoint({x:m.table[0],y:m.table[1]},{x,y},walk,50),`${id} task unreachable ${x},${y}`)}assert.ok(inside(...m.table));}
+test('four map layouts have unique geometry and all task locations are walkable',()=>{
+ const ids=Object.keys(MAPS);assert.deepEqual(ids.sort(),['cryos','derelict','nebula','orbital']);
+ const signatures=new Set(ids.map(id=>JSON.stringify(getMap(id).rooms)));assert.equal(signatures.size,4);
+ for(const id of ids){const m=getMap(id),areas=[...m.rooms.map(r=>r.slice(1)),...m.halls];const inside=(x,y)=>areas.some(r=>x>=r[0]&&y>=r[1]&&x<=r[0]+r[2]&&y<=r[1]+r[3]);const walk=(x,y)=>[-11,11].every(a=>[-11,11].every(b=>inside(x+a,y+b)));assert.equal(m.spots.length,20);for(const [x,y] of m.spots){assert.ok(inside(x,y),`${id} task point ${x},${y}`);assert.ok(nextWaypoint({x:m.table[0],y:m.table[1]},{x,y},walk,50),`${id} task unreachable ${x},${y}`)}assert.ok(inside(...m.table));}
 });
 
 test('A* finds a route around a blocked cell',()=>{

@@ -7,8 +7,8 @@ const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
 const client = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 
-test('release metadata is v2.8.0', () => {
-  assert.equal(pkg.version, '2.8.0');
+test('release metadata is v3.0.1 Android-ready', () => {
+  assert.equal(pkg.version, '3.0.1');
 });
 
 test('server enforces four players before starting', () => {
@@ -137,7 +137,7 @@ test('dynamic TURN shared-secret and Sentry hooks are configurable', () => {
 
 
 test('V2.7 map presets and bot configuration are validated server-side', () => {
-  assert.match(server, /\['orbital','cryos','nebula'\]/);
+  assert.match(server, /\['orbital','cryos','nebula','derelict'\]/);
   assert.match(server, /botCount=Math\.min/);
   assert.match(server, /function botThink/);
   assert.match(client, /createMap/);
@@ -163,4 +163,12 @@ test('color accessibility, language selector and cosmetic equip endpoint exist',
   assert.match(client, /id="language"/);
   assert.match(server, /api\/account\/shop\/equip/);
   assert.match(server, /trail:q\.trail|trail:!!q\.trail/);
+});
+
+
+test('admin hardening includes lockout, request limits, origin checks and audit logging',()=>{
+ assert.match(server,/adminAttempts/);assert.match(server,/adminRequests/);assert.match(server,/timingSafeEqual/);assert.match(server,/new URL\(req.get\('origin'\)\)/);assert.match(server,/async function adminAudit/);assert.match(server,/\/api\/admin\/audit/);assert.match(server,/\/api\/admin\/overview/);assert.match(server,/\/api\/admin\/users/);
+});
+test('sanctions validate existing account, duration, type and reason',()=>{
+ assert.match(server,/Oyuncu hesabı bulunamadı/);assert.match(server,/Ceza süresi 0-43200 dakika/);assert.match(server,/Ceza nedeni en az 3 karakter/);assert.match(server,/caseId:crypto\.randomUUID\(\)/);
 });
