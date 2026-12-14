@@ -6,3 +6,7 @@ data/
 android/
 ios/
 .DS_Store
+*.jks
+*.keystore
+ANDROID_SIGNING_CREDENTIALS.txt
+release.keystore

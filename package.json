@@ -1,8 +1,8 @@
 {
   "name": "kor-yorunge-backend",
-  "version": "3.0.1",
+  "version": "3.0.2",
   "private": true,
-  "description": "Kör Yörünge multiplayer social deduction game — V3.0.1 Android-ready",
+  "description": "Kör Yörünge multiplayer social deduction game — V3.0.2 signed Android release",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -11,7 +11,8 @@
     "test:load": "node test/load-smoke.js",
     "mobile:configure": "node scripts/configure-capacitor.js",
     "mobile:add": "cap add android",
-    "mobile:sync": "cap sync android"
+    "mobile:sync": "cap sync android",
+    "mobile:signing-configure": "node scripts/configure-android-release.js"
   },
   "engines": {
     "node": ">=20"
