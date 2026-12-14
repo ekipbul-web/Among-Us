@@ -1,0 +1,10 @@
+{
+  "appId": "com.koryorunge.game",
+  "appName": "Kör Yörünge",
+  "webDir": "public",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  }
+}
