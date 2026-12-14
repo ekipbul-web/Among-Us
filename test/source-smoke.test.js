@@ -7,12 +7,12 @@ const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
 const client = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 
-test('release metadata is v2.4.1', () => {
-  assert.equal(pkg.version, '2.4.1');
+test('release metadata is v2.8.0', () => {
+  assert.equal(pkg.version, '2.8.0');
 });
 
 test('server enforces four players before starting', () => {
-  assert.match(server, /if\s*\(ids\.length\s*<\s*4\)\s*return/);
+  assert.match(server, /if\s*\(ids\.length\+botCount\s*<\s*4\)\s*return/);
 });
 
 test('reactor sabotage is thirty seconds on the server', () => {
@@ -29,8 +29,8 @@ test('client lobby requires four players', () => {
 });
 
 test('station includes laboratory and living quarters', () => {
-  assert.match(server, /'Laboratuvar'/);
-  assert.match(server, /'Yaşam Alanları'/);
+  assert.match(fs.readFileSync(path.join(root, 'map-layouts.js'), 'utf8'), /'Laboratuvar'/);
+  assert.match(fs.readFileSync(path.join(root, 'map-layouts.js'), 'utf8'), /'Yaşam Alanları'/);
   assert.match(client, /'Laboratuvar'/);
   assert.match(client, /'Yaşam Alanları'/);
 });
@@ -65,7 +65,7 @@ test('new sabotage and mission minigames are present', () => {
 });
 
 test('expanded station has four additional named rooms', () => {
-  for (const name of ['Hava Kilidi','Gözlem Güvertesi','Biyoloji Serası','Kargo Ek Deposu']) { assert.match(server, new RegExp(name)); assert.match(client, new RegExp(name)); }
+  for (const name of ['Hava Kilidi','Gözlem Güvertesi','Biyoloji Serası','Kargo Ek Deposu']) { assert.match(fs.readFileSync(path.join(root, 'map-layouts.js'), 'utf8'), new RegExp(name)); assert.match(client, new RegExp(name)); }
 });
 
 test('production requires a stable AUTH_SECRET and TURN config is environment driven', () => {
@@ -115,4 +115,52 @@ test('CCTV feed is server-authorized and shown in the client HUD', () => {
   assert.match(server, /m\.t==='cctv'/);
   assert.match(server, /cameraFeed/);
   assert.match(client, /cctvPanel/);
+});
+
+
+test('v2.6 account systems and reporting endpoints exist', () => {
+  assert.match(server, /api\/account\/leaderboard/);
+  assert.match(server, /api\/account\/matches/);
+  assert.match(server, /api\/account\/shop\/buy/);
+  assert.match(server, /api\/reports/);
+});
+
+test('special crew roles and ghost task support exist', () => {
+  for (const role of ['Doctor','Detective','Engineer','Security','Hacker']) assert.ok(server.includes(role));
+  assert.match(server, /if\(m\.t==='task'\)/);
+});
+
+test('dynamic TURN shared-secret and Sentry hooks are configurable', () => {
+  assert.match(server, /TURN_SHARED_SECRET/);
+  assert.match(server, /SENTRY_DSN/);
+});
+
+
+test('V2.7 map presets and bot configuration are validated server-side', () => {
+  assert.match(server, /\['orbital','cryos','nebula'\]/);
+  assert.match(server, /botCount=Math\.min/);
+  assert.match(server, /function botThink/);
+  assert.match(client, /createMap/);
+  assert.match(client, /createBots/);
+});
+
+test('match replays are stored and access is restricted to match participants', () => {
+  assert.match(server, /replay:'\+G\.matchId/);
+  assert.match(server, /api\/account\/replays\/:matchId/);
+  assert.match(server, /Bu maçın tekrarına erişim iznin yok/);
+  assert.match(client, /data-replay/);
+});
+
+test('moderation API requires ADMIN_TOKEN and provides report status workflow', () => {
+  assert.match(server, /const adminToken=process\.env\.ADMIN_TOKEN/);
+  assert.match(server, /app\.get\('\/api\/admin\/reports'/);
+  assert.match(server, /app\.patch\('\/api\/admin\/reports\/:id'/);
+  assert.ok(fs.existsSync(path.join(root,'public','admin.html')));
+});
+
+test('color accessibility, language selector and cosmetic equip endpoint exist', () => {
+  assert.match(client, /sColorblind/);
+  assert.match(client, /id="language"/);
+  assert.match(server, /api\/account\/shop\/equip/);
+  assert.match(server, /trail:q\.trail|trail:!!q\.trail/);
 });
