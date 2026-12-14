@@ -7,8 +7,8 @@ const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
 const client = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 
-test('release metadata is v3.0.1 Android-ready', () => {
-  assert.equal(pkg.version, '3.0.1');
+test('release metadata is v3.0.2 signed Android release', () => {
+  assert.equal(pkg.version, '3.0.2');
 });
 
 test('server enforces four players before starting', () => {
