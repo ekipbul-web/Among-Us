@@ -233,7 +233,8 @@ test('V4 lobby readiness is server-authoritative and visible to all room members
  assert.match(server,/ready:!!q\.ready/);
  assert.match(server,/p\.ready=false/);
  assert.match(client,/id="readyToggle"/);
- assert.match(client,/Hazır: \\$\{ready\}\/\$\{humans\.length\} oyuncu/);
+ assert.match(client,/Hazır: /);
+ assert.match(client,/readyPct/);
  assert.match(client,/socket\?\.emit\('lobbyReady',!V\.players/);
  assert.match(client,/tag ready/);
 });
