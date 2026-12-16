@@ -225,3 +225,15 @@ test('V4.0 modern hybrid foundation applies responsive premium UI and refreshes 
  assert.match(server,/const APP_VERSION='4\.0\.0';/);
  assert.match(fs.readFileSync(path.join(root,'public/sw.js'),'utf8'),/kor-yorunge-shell-v400/);
 });
+
+
+test('V4 lobby readiness is server-authoritative and visible to all room members',()=>{
+ assert.match(server,/socket\.on\('lobbyReady',value=>/);
+ assert.match(server,/p\.ready=value===true/);
+ assert.match(server,/ready:!!q\.ready/);
+ assert.match(server,/p\.ready=false/);
+ assert.match(client,/id="readyToggle"/);
+ assert.match(client,/Hazır: \\$\{ready\}\/\$\{humans\.length\} oyuncu/);
+ assert.match(client,/socket\?\.emit\('lobbyReady',!V\.players/);
+ assert.match(client,/tag ready/);
+});
