@@ -489,7 +489,7 @@ body.v4-modern .tag.waiting{background:#ffffff10;color:#a8b3ce}
     <button class="ghost sm" id="pwClear">Şifreyi kaldır</button></div>
   </div>
  </div>
- <div class="actions"><div class="waitbox" id="wt">Kurucunun oyunu başlatması bekleniyor…</div><div class="lobby-controls"><button class="sec" id="readyToggle" type="button" aria-pressed="false">○ Hazıram</button><button class="go" id="start"><svg class="i"><use href="#i-play"/></svg><span id="startT">Oyunu başlat</span></button></div></div>
+ <div class="actions"><div class="waitbox" id="wt">Kurucunun oyunu başlatması bekleniyor…</div><div class="lobby-controls"><button class="sec" id="readyToggle" type="button" aria-pressed="false">○ Hazır ol</button><button class="go" id="start"><svg class="i"><use href="#i-play"/></svg><span id="startT">Oyunu başlat</span></button></div></div>
 </div></div>
 
 <!-- ================= TOPLANTI ================= -->
@@ -910,7 +910,7 @@ function renderLobby(s,list,m){
  $('code').textContent=code;$('invUrl').textContent=inviteUrl();
  const humans=list.filter(([,p])=>!p.bot&&!p.off),ready=humans.filter(([,p])=>p.ready).length,readyPct=humans.length?Math.round(ready/humans.length*100):0;
  $('readyText').textContent=`Hazır: ${ready}/${humans.length} oyuncu`;$('readyBar').style.width=readyPct+'%';
- $('readyToggle').classList.toggle('is-ready',!!m.ready);$('readyToggle').setAttribute('aria-pressed',m.ready?'true':'false');$('readyToggle').textContent=m.ready?'✓ Hazırsan':'○ Hazıram';
+ $('readyToggle').classList.toggle('is-ready',!!m.ready);$('readyToggle').setAttribute('aria-pressed',m.ready?'true':'false');$('readyToggle').textContent=m.ready?'✓ Hazıram':'○ Hazır ol';
  $('pcount').innerHTML=ic('users')+n+'/'+max; $('mapChip').textContent=({orbital:'Yörünge İstasyonu',cryos:'Kriyo Üssü',nebula:'Nebula Laboratuvarı',derelict:'Terk Edilmiş Gemi'})[cf.mapId||'orbital']+' · '+({classic:'Klasik',horror:'Korku',survival:'Hayatta Kalma',team:'Takım Savaşı'})[cf.mode||'classic']+' · '+(cf.bots||0)+' bot';
  $('lockChip').hidden=!hasPw;
  $('visChip').innerHTML=ic(cf.privacy==='private'?'lock':'globe')+(cf.privacy==='private'?'Gizli oda':'Açık oda');
