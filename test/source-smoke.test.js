@@ -238,3 +238,12 @@ test('V4 lobby readiness is server-authoritative and visible to all room members
  assert.match(client,/socket\?\.emit\('lobbyReady',!V\.players/);
  assert.match(client,/tag ready/);
 });
+
+
+test('V4 host cannot start until every connected human player is ready',()=>{
+ assert.match(server,/humans\.some\(p=>!p\.ready\)/);
+ assert.match(server,/emit\('lobbyStartBlocked'\)/);
+ assert.match(client,/allReady=humans\.length>0&&ready===humans\.length/);
+ assert.match(client,/projected<4\|\|!allReady/);
+ assert.match(client,/lobbyStartBlocked/);
+});
