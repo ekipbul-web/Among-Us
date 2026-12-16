@@ -17,11 +17,11 @@ server.keepAliveTimeout = 65000;
 server.headersTimeout = 66000;
 server.requestTimeout = 30000;
 const PORT = process.env.PORT || 3000;
-const APP_VERSION='3.0.0';
+const APP_VERSION='3.1.0';
 let Sentry=null;
 if(process.env.SENTRY_DSN){try{Sentry=require('@sentry/node');Sentry.init({dsn:process.env.SENTRY_DSN,environment:process.env.NODE_ENV||'production',tracesSampleRate:0.05});}catch(e){console.warn('Sentry başlatılamadı:',e.message);}}
 app.disable('x-powered-by');app.set('trust proxy',process.env.TRUST_PROXY==='true'?1:false);app.use(express.json({limit:'64kb',strict:true}));
-app.use((req,res,next)=>{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Permissions-Policy','camera=(),microphone=(),geolocation=()');res.setHeader('Cross-Origin-Resource-Policy','same-origin');res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:");if(process.env.NODE_ENV==='production'&&req.secure)res.setHeader('Strict-Transport-Security','max-age=31536000; includeSubDomains');if(req.path.startsWith('/api/admin')||req.path==='/admin.html')res.setHeader('Cache-Control','no-store');next();});
+app.use((req,res,next)=>{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Permissions-Policy','camera=(),microphone=(),geolocation=()');res.setHeader('Cross-Origin-Resource-Policy','same-origin');res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:");if(process.env.NODE_ENV==='production'&&req.secure)res.setHeader('Strict-Transport-Security','max-age=31536000; includeSubDomains');if(req.path.startsWith('/api/admin')||req.path==='/admin.html'||req.path==='/adminlgu'||req.path==='/adminlgu/')res.setHeader('Cache-Control','no-store');next();});
 app.use(express.static('public', { extensions: ['html'], etag: true, maxAge: '1h', setHeaders:(res,p)=>{ if(p.endsWith('.html')||p.endsWith('.webmanifest')) res.setHeader('Cache-Control','no-cache'); } }));
 app.get('/health', (_req, res) => {
   let players=0, activeRooms=0;
@@ -63,8 +63,127 @@ const adminToken=process.env.ADMIN_TOKEN||'';
 if(process.env.NODE_ENV==='production'&&adminToken.length<32)throw new Error('Production ortamında ADMIN_TOKEN en az 32 karakter olmalıdır.');
 const adminAttempts=new Map(),adminRequests=new Map();
 function hitWindow(map,key,limit,windowMs){const t=Date.now(),a=(map.get(key)||[]).filter(x=>t-x<windowMs);if(a.length>=limit){map.set(key,a);return false;}a.push(t);map.set(key,a);return true;}
-function adminOnly(req,res,next){const ip=req.ip||req.socket.remoteAddress||'unknown';if(!hitWindow(adminRequests,ip,120,60000))return res.status(429).json({ok:false,error:'Yönetici API istek sınırı aşıldı.'});const failed=(adminAttempts.get(ip)||[]).filter(x=>Date.now()-x<60000);if(failed.length>=8)return res.status(429).json({ok:false,error:'Çok fazla hatalı yönetici girişi. Bir dakika bekleyin.'});const got=Buffer.from(String(req.headers['x-admin-token']||'')),expected=Buffer.from(adminToken);const valid=!!adminToken&&got.length===expected.length&&crypto.timingSafeEqual(got,expected);if(!valid){hitWindow(adminAttempts,ip,8,60000);return res.status(401).json({ok:false,error:'Yönetici erişimi reddedildi.'});}if((req.method==='POST'||req.method==='PATCH'||req.method==='DELETE')&&req.get('origin')){try{if(new URL(req.get('origin')).host!==req.get('host'))return res.status(403).json({ok:false,error:'İstek kaynağı reddedildi.'});}catch(_){return res.status(403).json({ok:false,error:'İstek kaynağı geçersiz.'});}}next();}
-async function adminAudit(req,action,target,details={}){const id='admin-audit:'+Date.now()+':'+crypto.randomBytes(6).toString('hex');const entry={action:String(action).slice(0,60),target:String(target||'').slice(0,80),actor:String(process.env.ADMIN_OPERATOR||'admin').slice(0,32),at:Date.now(),ipHash:crypto.createHash('sha256').update(String(req.ip||'')).digest('hex').slice(0,16),details};await store.create(id,entry);}
+const ADMIN_ROLES={
+ 'project-management':{name:'Project Management',permissions:['*']},
+ 'curator':{name:'Curator of the Project',permissions:['*']},
+ 'deputy-curator':{name:'Deputy Curator of the Project',permissions:['view_dashboard','view_users','view_reports','view_audit','moderate_reports','sanction','lift_sanction','announce','manage_staff_below','kick','mute','warn']},
+ 'community-manager':{name:'Community Manager',permissions:['view_dashboard','view_users','view_reports','moderate_reports','mute','kick','warn','announce']},
+ 'chief-admin':{name:'Chief Administrator',permissions:['view_dashboard','view_users','view_reports','view_audit','moderate_reports','sanction','lift_sanction','kick','mute','warn','announce','manage_staff_below']},
+ 'deputy-chief-admin':{name:'Deputy Chief Administrator',permissions:['view_dashboard','view_users','view_reports','moderate_reports','sanction','lift_sanction','kick','mute','warn','announce']},
+ 'tester':{name:'Tester',permissions:['view_dashboard','view_users','view_reports','view_audit','test_tools']},
+ 'senior-admin':{name:'Senior Administrator',permissions:['view_dashboard','view_users','view_reports','moderate_reports','sanction','lift_sanction','kick','mute','warn']},
+ 'server-admin':{name:'Server Administrator',permissions:['view_dashboard','view_users','view_reports','moderate_reports','kick','mute','warn']},
+ 'junior-admin':{name:'Junior Administrator',permissions:['view_dashboard','view_reports','kick','mute','warn']},
+ 'admin-assistant':{name:'Admin Assistant',permissions:['view_dashboard','view_reports']}
+};
+const adminSessionToken=(username,role)=>{const p=Buffer.from(JSON.stringify({a:username,r:role,exp:Date.now()+8*60*60*1000})).toString('base64url');return p+'.'+crypto.createHmac('sha256',AUTH_SECRET).update(p).digest('base64url');};
+async function resolveAdminToken(token){
+ if(adminToken&&token){const a=Buffer.from(token),b=Buffer.from(adminToken);if(a.length===b.length&&crypto.timingSafeEqual(a,b))return {username:'root',role:'project-management',root:true};}
+ try{const [p,sig]=String(token||'').split('.');if(!p||!sig)return null;const expected=crypto.createHmac('sha256',AUTH_SECRET).update(p).digest(),actual=Buffer.from(sig,'base64url');if(actual.length!==expected.length||!crypto.timingSafeEqual(actual,expected))return null;const d=JSON.parse(Buffer.from(p,'base64url'));if(!d.a||d.exp<Date.now()||!ADMIN_ROLES[d.r])return null;if(d.a==='root'&&d.r==='project-management')return {username:'root',role:'project-management',root:true};const record=await store.get('admin-user:'+d.a);if(!record||record.disabled||record.role!==d.r)return null;return {username:d.a,role:d.r,root:false};}catch(_){return null;}
+}
+function adminHas(role,permission){const p=ADMIN_ROLES[role]?.permissions||[];return p.includes('*')||p.includes(permission);}
+function adminPermissionFor(req){
+ const p=req.path,m=req.method;
+ if(p==='/api/admin/roles')return m==='GET'?'view_users':'manage_staff';
+ if(p==='/api/admin/command')return 'view_dashboard';
+ if(p==='/api/admin/sanctions')return m==='GET'?'view_dashboard':'sanction';
+ if(p.startsWith('/api/admin/sanctions/'))return 'lift_sanction';
+ if(p.startsWith('/api/admin/reports'))return m==='GET'?'view_reports':'moderate_reports';
+ if(p.startsWith('/api/admin/appeals'))return m==='GET'?'view_reports':'moderate_reports';
+ if(p.startsWith('/api/admin/audit'))return 'view_audit';
+ if(p.startsWith('/api/admin/users'))return 'view_users';
+ if(p.startsWith('/api/admin/v3/backup'))return 'manage_staff';
+ if(p.startsWith('/api/admin/v3/security-events'))return 'view_audit';
+ if(p.startsWith('/api/admin/v3'))return 'view_dashboard';
+ return 'view_dashboard';
+}
+async function adminOnly(req,res,next){
+ const ip=req.ip||req.socket.remoteAddress||'unknown';
+ if(!hitWindow(adminRequests,ip,120,60000))return res.status(429).json({ok:false,error:'Yönetici API istek sınırı aşıldı.'});
+ const failed=(adminAttempts.get(ip)||[]).filter(x=>Date.now()-x<60000);
+ if(failed.length>=8)return res.status(429).json({ok:false,error:'Çok fazla hatalı yönetici girişi. Bir dakika bekleyin.'});
+ const identity=await resolveAdminToken(req.headers['x-admin-token']);
+ if(!identity){hitWindow(adminAttempts,ip,8,60000);return res.status(401).json({ok:false,error:'Yönetici erişimi reddedildi.'});}
+ if(!identity.root&&!adminHas(identity.role,adminPermissionFor(req)))return res.status(403).json({ok:false,error:'Bu komut için rütbenin yetkisi yok.'});
+ req.adminUser=identity.username;req.adminRole=identity.role;req.adminRoot=identity.root;
+ if((req.method==='POST'||req.method==='PATCH'||req.method==='DELETE')&&req.get('origin')){try{if(new URL(req.get('origin')).host!==req.get('host'))return res.status(403).json({ok:false,error:'İstek kaynağı reddedildi.'});}catch(_){return res.status(403).json({ok:false,error:'İstek kaynağı geçersiz.'});}}
+ next();
+}
+app.get(['/adminlgu','/adminlgu/'],(req,res)=>res.sendFile(require('path').join(__dirname,'public','admin.html')));
+app.post('/api/admin/login',async(req,res)=>{
+ try{
+  if(accountLimit(req,res))return;
+  const username=accountName(req.body?.username||'root'),password=String(req.body?.password||'');
+  if(!password||password.length>256)return res.status(400).json({ok:false,error:'Kullanıcı adı ve şifre gerekli.'});
+  if(username==='root'&&adminToken){const a=Buffer.from(password),b=Buffer.from(adminToken);if(a.length===b.length&&crypto.timingSafeEqual(a,b)){const token=adminSessionToken('root','project-management');return res.json({ok:true,token,username:'root',role:'project-management',roleName:ADMIN_ROLES['project-management'].name,permissions:['*']});}}
+  const record=await store.get('admin-user:'+username);
+  if(!record||record.disabled||!record.salt||!record.passwordHash||!safePasswordCheck(password,record))return res.status(401).json({ok:false,error:'Admin adı veya şifresi hatalı.'});
+  const role=ADMIN_ROLES[record.role];if(!role)return res.status(403).json({ok:false,error:'Admin rütbesi geçersiz.'});
+  const token=adminSessionToken(username,record.role);
+  res.set('Cache-Control','no-store').json({ok:true,token,username,role:record.role,roleName:role.name,permissions:role.permissions});
+ }catch(e){res.status(503).json({ok:false,error:'Admin giriş servisi kullanılamıyor.'});}
+});
+app.get('/api/admin/me',adminOnly,(req,res)=>res.set('Cache-Control','no-store').json({ok:true,username:req.adminUser,role:req.adminRole,roleName:ADMIN_ROLES[req.adminRole]?.name,permissions:ADMIN_ROLES[req.adminRole]?.permissions||[]}));
+app.get('/api/admin/roles',adminOnly,async(req,res)=>{
+ const rows=await store.list('admin-user:');
+ res.json({ok:true,roles:rows.map(x=>({username:x.payload?.username||x.id.slice('admin-user:'.length),role:x.payload?.role,roleName:ADMIN_ROLES[x.payload?.role]?.name,disabled:!!x.payload?.disabled})).filter(x=>ADMIN_ROLES[x.role]),available:Object.entries(ADMIN_ROLES).map(([id,r])=>({id,name:r.name,permissions:r.permissions}))});
+});
+app.post('/api/admin/roles',adminOnly,async(req,res)=>{
+ try{
+  if(!req.adminRoot&&!adminHas(req.adminRole,'manage_staff_below'))return res.status(403).json({ok:false,error:'Rütbe atama yetkin yok.'});
+  const username=accountName(req.body?.username),password=String(req.body?.password||''),role=String(req.body?.role||'');
+  if(!validAccount(username)||password.length<10||password.length>128||!ADMIN_ROLES[role])return res.status(400).json({ok:false,error:'Geçerli kullanıcı adı, en az 10 karakterli şifre ve rütbe gerekli.'});
+  if(role==='project-management'&&!req.adminRoot)return res.status(403).json({ok:false,error:'Project Management rütbesini yalnızca kök yönetici atayabilir.'});
+  if(!req.adminRoot&&['curator','deputy-curator','chief-admin'].includes(role))return res.status(403).json({ok:false,error:'Bu üst rütbeyi yalnızca kök yönetici atayabilir.'});
+  const old=await store.get('admin-user:'+username);if(old)return res.status(409).json({ok:false,error:'Bu admin kullanıcı adı zaten kayıtlı.'});
+  const salt=crypto.randomBytes(16).toString('hex'),record={username,role,salt,passwordHash:passHash(password,salt),createdAt:now(),createdBy:req.adminUser,disabled:false};
+  await store.create('admin-user:'+username,record);await adminAudit(req,'admin.role.assign',username,{role});
+  res.status(201).json({ok:true,admin:{username,role,roleName:ADMIN_ROLES[role].name}});
+ }catch(e){res.status(503).json({ok:false,error:'Admin rütbesi kaydedilemedi.'});}
+});
+app.delete('/api/admin/roles/:username',adminOnly,async(req,res)=>{
+ const username=accountName(req.params.username),record=await store.get('admin-user:'+username);
+ if(!record)return res.status(404).json({ok:false,error:'Admin bulunamadı.'});
+ if(record.role==='project-management'||record.role==='curator')return res.status(403).json({ok:false,error:'Bu üst rütbe bu panelden kaldırılamaz.'});
+ if(!req.adminRoot&&!adminHas(req.adminRole,'manage_staff_below'))return res.status(403).json({ok:false,error:'Rütbe kaldırma yetkin yok.'});
+ await store.del('admin-user:'+username);await adminAudit(req,'admin.role.remove',username,{role:record.role});res.json({ok:true});
+});
+app.post('/api/admin/command',adminOnly,async(req,res)=>{
+ try{
+  const raw=String(req.body?.command||'').trim().replace(/[\u0000-\u001f]/g,' ').slice(0,500);
+  if(!raw.startsWith('/'))return res.status(400).json({ok:false,error:'Bütün admin komutları / ile başlamalıdır.'});
+  const [cmd,...parts]=raw.split(/\s+/),name=cmd.toLowerCase(),username=accountName(parts[0]||''),minutes=Number(parts[1]),reason=parts.slice(2).join(' ').trim();
+  const need={ '/help':'view_dashboard','/ban':'sanction','/mute':'mute','/kick':'kick','/warn':'warn','/unban':'lift_sanction','/unmute':'lift_sanction','/userinfo':'view_users','/role':'manage_staff_below','/announce':'announce' }[name];
+  if(!need)return res.status(400).json({ok:false,error:'Bilinmeyen komut. /help yaz.'});
+  if(!adminHas(req.adminRole,need))return res.status(403).json({ok:false,error:'Bu komut için rütbenin yetkisi yok.'});
+  if(name==='/help')return res.json({ok:true,message:'/ban oyuncu dakika neden · /mute oyuncu dakika neden · /kick oyuncu neden · /warn oyuncu neden · /unban oyuncu · /unmute oyuncu · /userinfo oyuncu · /role oyuncu rütbe şifre · /announce mesaj'});
+  if(name==='/announce'){const message=parts.join(' ').slice(0,180);if(!message)return res.status(400).json({ok:false,error:'Duyuru metni gerekli.'});io.emit('adminNotice',{message,by:req.adminUser});await adminAudit(req,'admin.announce','all',{message});return res.json({ok:true,message:'Duyuru gönderildi.'});}
+  if(!validAccount(username))return res.status(400).json({ok:false,error:'Geçerli oyuncu/admin kullanıcı adı gerekli.'});
+  if(name==='/role'){
+   if(!req.adminRoot&&!adminHas(req.adminRole,'manage_staff_below'))return res.status(403).json({ok:false,error:'Rütbe atama yetkin yok.'});
+   const role=String(parts[1]||''),password=String(parts[2]||'');if(!ADMIN_ROLES[role]||password.length<10)return res.status(400).json({ok:false,error:'Kullanım: /role kullanıcı rütbe enAz10KarakterŞifre'});
+   if(role==='project-management'&&!req.adminRoot)return res.status(403).json({ok:false,error:'Project Management rütbesini yalnızca kök yönetici atayabilir.'});
+   if(!req.adminRoot&&['curator','deputy-curator','chief-admin'].includes(role))return res.status(403).json({ok:false,error:'Bu üst rütbeyi yalnızca kök yönetici atayabilir.'});
+   const old=await store.get('admin-user:'+username);if(old)return res.status(409).json({ok:false,error:'Admin zaten kayıtlı.'});
+   const salt=crypto.randomBytes(16).toString('hex');await store.create('admin-user:'+username,{username,role,salt,passwordHash:passHash(password,salt),createdAt:now(),createdBy:req.adminUser,disabled:false});await adminAudit(req,'admin.role.assign',username,{role});return res.json({ok:true,message:username+' → '+ADMIN_ROLES[role].name});
+  }
+  const account=await store.get('account:'+username);
+  if(name==='/userinfo'){if(!account)return res.status(404).json({ok:false,error:'Oyuncu bulunamadı.'});return res.json({ok:true,message:username+' · Lv '+(account.stats?.level||1)+' · XP '+(account.stats?.xp||0)+' · Oyun '+(account.stats?.games||0)});}
+  if(!account)return res.status(404).json({ok:false,error:'Oyuncu hesabı bulunamadı.'});
+  if(['/ban','/mute'].includes(name)){
+   if(!Number.isInteger(minutes)||minutes<0||minutes>43200||reason.length<3)return res.status(400).json({ok:false,error:'Kullanım: '+name+' kullanıcı dakika neden (0 = süresiz)'});
+   const type=name==='/ban'?'ban':'mute',sanction={username,type,reason,createdAt:now(),expiresAt:minutes?now()+minutes*60000:0,moderator:req.adminUser,caseId:crypto.randomUUID()};
+   await store.put('sanction:'+username,sanction);const sock=accountSockets.get(username);if(type==='mute'&&sock)sock.data.muted=true;if(type==='ban'&&sock){const room=rooms.get(sock.data.roomCode),pid=sock.data.playerId;if(room&&pid){dropPlayer(room,pid);broadcast(room);}sock.emit('removed');sock.disconnect(true);}
+   await adminAudit(req,'command.'+type,username,{minutes,caseId:sanction.caseId});return res.json({ok:true,message:type+' uygulandı: '+username});
+  }
+  if(name==='/warn'){if(reason.length<3)return res.status(400).json({ok:false,error:'Kullanım: /warn kullanıcı neden'});const id='warning:'+Date.now()+':'+crypto.randomBytes(5).toString('hex');await store.create(id,{username,reason,moderator:req.adminUser,createdAt:now()});await adminAudit(req,'command.warn',username,{id});return res.json({ok:true,message:'Uyarı kaydedildi: '+username});}
+  if(name==='/kick'){if(!adminHas(req.adminRole,'kick'))return res.status(403).json({ok:false,error:'Kick yetkin yok.'});const sock=accountSockets.get(username);if(!sock)return res.status(404).json({ok:false,error:'Oyuncu çevrimiçi değil veya hesabı bağlı değil.'});const room=rooms.get(sock.data.roomCode),pid=sock.data.playerId;if(room&&pid){dropPlayer(room,pid);broadcast(room);}sock.emit('removed');sock.disconnect(true);await adminAudit(req,'command.kick',username,{reason:reason.slice(0,160)});return res.json({ok:true,message:'Oyuncu atıldı: '+username});}
+  if(name==='/unban'||name==='/unmute'){const current=await store.get('sanction:'+username),expected=name==='/unban'?'ban':'mute';if(current&&current.type!==expected)return res.status(409).json({ok:false,error:'Oyuncunun aktif cezası farklı türde.'});await store.del('sanction:'+username);const sock=accountSockets.get(username);if(name==='/unmute'&&sock)sock.data.muted=false;await adminAudit(req,'command.'+name.slice(1),username,{});return res.json({ok:true,message:'Ceza kaldırıldı: '+username});}
+ }catch(e){res.status(503).json({ok:false,error:'Komut yürütülemedi.'});}
+});
+
+
+async function adminAudit(req,action,target,details={}){const id='admin-audit:'+Date.now()+':'+crypto.randomBytes(6).toString('hex');const entry={action:String(action).slice(0,60),target:String(target||'').slice(0,80),actor:String(req.adminUser||process.env.ADMIN_OPERATOR||'admin').slice(0,32),at:Date.now(),ipHash:crypto.createHash('sha256').update(String(req.ip||'')).digest('hex').slice(0,16),details};await store.create(id,entry);}
 app.get('/api/admin/overview',adminOnly,async(_req,res)=>{try{const [reports,appeals,sanctions,accounts,audit]=await Promise.all([store.list('report:'),store.list('appeal:'),store.list('sanction:'),store.list('account:'),store.list('admin-audit:')]);const active=sanctions.filter(x=>x.payload&&(!x.payload.expiresAt||x.payload.expiresAt>Date.now()));res.json({ok:true,overview:{openReports:reports.filter(x=>x.payload?.status==='open').length,openAppeals:appeals.filter(x=>['open','reviewing'].includes(x.payload?.status)).length,activeSanctions:active.length,accounts:accounts.length,auditEvents:audit.length}});}catch(e){res.status(503).json({ok:false,error:'Özet alınamadı.'});}});
 app.get('/api/admin/users',adminOnly,async(req,res)=>{try{const q=accountName(req.query.q||'');if(q.length<2)return res.status(400).json({ok:false,error:'En az 2 karakterlik arama gerekli.'});const rows=await store.list('account:');const users=rows.map(x=>x.payload).filter(a=>a?.username&&a.username.includes(q)).slice(0,30).map(a=>({username:a.username,createdAt:a.createdAt,stats:{games:Number(a.stats?.games)||0,wins:Number(a.stats?.wins)||0,xp:Number(a.stats?.xp)||0},sanction:null}));for(const u of users)u.sanction=await store.get('sanction:'+u.username);res.set('Cache-Control','no-store').json({ok:true,users});}catch(e){res.status(503).json({ok:false,error:'Oyuncular aranamadı.'});}});
 app.get('/api/admin/audit',adminOnly,async(_req,res)=>{try{const rows=await store.list('admin-audit:');res.set('Cache-Control','no-store').json({ok:true,events:rows.map(x=>({id:x.id,...x.payload})).sort((a,b)=>b.at-a.at).slice(0,300)});}catch(e){res.status(503).json({ok:false,error:'Denetim kayıtları alınamadı.'});}});

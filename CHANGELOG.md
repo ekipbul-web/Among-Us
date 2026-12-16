@@ -1,5 +1,18 @@
 # Changelog
 
+## V3.1.0 — Admin system and Android release
+- Added the `/adminlgu` in-game shortcut to open the secure admin panel from lobby or meeting chat.
+- Added password-based admin sessions, eleven staff ranks with permission checks, staff assignment/removal, and audited slash commands (`/ban`, `/mute`, `/kick`, `/warn`, `/unban`, `/unmute`, `/userinfo`, `/role`, `/announce`, `/help`).
+- Applied live mute/ban/kick actions to connected player sessions; admin credentials remain server-side.
+- Added staff role and command terminal sections to the admin panel.
+- Configured Android release workflow to build on pushes to the release feature branch and set the app version to 3.1.0.
+
+
+## V3.0.2 — Release metadata alignment
+- Aligned the runtime health version, game document title, PWA description and service-worker cache namespace with the package release.
+- Added regression coverage so future releases cannot silently ship mismatched version metadata.
+
+
 ## V3.0.1 — Android packaging
 - Added Capacitor 7 Android wrapper configuration.
 - Added GitHub Actions workflow to build and upload a debug APK artifact.

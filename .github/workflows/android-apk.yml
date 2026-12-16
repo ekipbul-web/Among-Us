@@ -8,6 +8,8 @@ on:
         required: false
         type: string
   push:
+    branches:
+      - "feature/v3.1.0-admin-android"
     tags:
       - "v*"
 
@@ -25,13 +27,13 @@ jobs:
     timeout-minutes: 45
 
     env:
-      GAME_SERVER_URL: ${{ inputs.server_url || vars.GAME_SERVER_URL }}
+      GAME_SERVER_URL: ${{ inputs.server_url || vars.GAME_SERVER_URL || 'https://kor-yorunge.onrender.com' }}
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
       KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
       ANDROID_VERSION_CODE: ${{ github.run_number }}
-      ANDROID_VERSION_NAME: "3.0.2"
+      ANDROID_VERSION_NAME: "3.1.0"
 
     steps:
       - name: Check out repository
@@ -52,6 +54,9 @@ jobs:
       # The previous workflow sent all package names as one sdkmanager argument.
       - name: Set up Android command-line tools
         uses: android-actions/setup-android@v3
+        with:
+          # "tools" is a retired SDK package and fails on current Ubuntu runners.
+          packages: platform-tools
 
       - name: Install Android SDK packages
         shell: bash
@@ -87,6 +92,14 @@ jobs:
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
+
+      - name: Prepare Capacitor icon and splash sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p assets
+          cp public/icon-512.png assets/icon-only.png
+          cp public/icon-512.png assets/splash.png
 
       - name: Validate project files
         shell: bash
@@ -168,6 +181,8 @@ jobs:
 
       - name: Build signed APK and AAB
         working-directory: android
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/android/release.keystore
         run: |
           set -euo pipefail
           chmod +x gradlew
