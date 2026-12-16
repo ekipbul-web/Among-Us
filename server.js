@@ -394,13 +394,13 @@ function spawn(p, mapId='orbital') { const m=mapFor(mapId),a=Math.random()*Math.
 function addPlayer(room,id,name,look) {
   const G=room.G, used=Object.values(G.players).map(p=>p.c);
   room.lastEmpty=0;
-  G.players[id]={name:cleanName(name)||'Oyuncu',off:0,h:0,v:0,eu:0,emo:-1,eat:0,st:{w:0,g:0,k:0,t:0},c:COL.findIndex((_,i)=>!used.includes(i)),role:'c',teamRole:'Crewmate',alive:true,shown:false,tp:0,tasks:[],done:[],b:0,at:now(),chat:0,last:0,em:1,cd:now()+15000};
+  G.players[id]={name:cleanName(name)||'Oyuncu',ready:false,off:0,h:0,v:0,eu:0,emo:-1,eat:0,st:{w:0,g:0,k:0,t:0},c:COL.findIndex((_,i)=>!used.includes(i)),role:'c',teamRole:'Crewmate',alive:true,shown:false,tp:0,tasks:[],done:[],b:0,at:now(),chat:0,last:0,em:1,cd:now()+15000};
   setLook(G.players[id],look);spawn(G.players[id],G.cfg.mapId);
 }
 function sendEvent(room,id,k) { const s=room.sockets.get(id); if(s?.connected)s.emit('gameEvent',k); }
 function resetLobby(room) {
   const G=room.G;for(const [id,p] of Object.entries(G.players))if(p.bot)delete G.players[id];G.replay=[]; G.phase='lobby'; G.votes={}; G.chat=[]; G.bodies=[]; G.lights=false; G.react=null; G.comms=false; G.doorsUntil=0; G.gravityUntil=0; G.hullEnd=0; G.oxygenEnd=0; G.camerasUntil=0; G.win=null; G.text=''; G.out=null;
-  for(const p of Object.values(G.players)){p.role='c';p.alive=true;p.shown=false;p.done=[];p.tasks=[];p.em=1;spawn(p,G.cfg.mapId);}
+  for(const p of Object.values(G.players)){p.ready=false;p.role='c';p.alive=true;p.shown=false;p.done=[];p.tasks=[];p.em=1;spawn(p,G.cfg.mapId);}
 }
 function startGame(room,id) {
   const G=room.G;
@@ -496,7 +496,7 @@ function view(room,id){
   const G=room.G,me=G.players[id]; if(!me)return null;
   const all=G.phase!=='play'||!me.alive,players={};
   for(const k of Object.keys(G.players)){const q=G.players[k],see=k===id||all||(dist(me,q)<420&&q.alive);
-    players[k]={name:q.name,c:q.c,alive:q.alive||!(q.shown||all||me.role==='i'),imp:(k===id||me.role==='i'||G.phase==='end')&&q.role==='i',teamRole:k===id?q.teamRole:(G.phase==='end'?q.teamRole:undefined),x:see?q.x:null,y:see?q.y:null,voted:!!G.votes?.[k],host:k===G.hostId,off:!!q.off,h:q.h,v:q.v,skin:q.skin||0,accessory:q.accessory||0,trail:!!q.trail,st:q.st,emo:see&&q.eu>now()?q.emo:-1};
+    players[k]={name:q.name,c:q.c,ready:!!q.ready,alive:q.alive||!(q.shown||all||me.role==='i'),imp:(k===id||me.role==='i'||G.phase==='end')&&q.role==='i',teamRole:k===id?q.teamRole:(G.phase==='end'?q.teamRole:undefined),x:see?q.x:null,y:see?q.y:null,voted:!!G.votes?.[k],host:k===G.hostId,off:!!q.off,h:q.h,v:q.v,skin:q.skin||0,accessory:q.accessory||0,trail:!!q.trail,st:q.st,emo:see&&q.eu>now()?q.emo:-1};
   }
   // Send only an audio attenuation value, never hidden player coordinates.
   const voiceLevels = {};
@@ -660,6 +660,11 @@ io.on('connection',socket=>{
   socket.on('startGame',()=>{const room=rooms.get(socket.data.roomCode);if(room)startGame(room,socket.data.playerId);});
   socket.on('settings',s=>{const room=rooms.get(socket.data.roomCode);if(!room||room.G.hostId!==socket.data.playerId||room.G.phase!=='lobby'||!s||typeof s!=='object')return;const c=room.G.cfg,pick=(v,ok,d)=>ok.includes(v)?v:d;c.imp=pick(s.imp,[0,1,2],c.imp);c.cd=pick(s.cd,[15,25,40],c.cd);c.meet=pick(s.meet,[30,60,90],c.meet);c.spd=pick(s.spd,[0.8,1,1.25],c.spd);c.maxPlayers=pick(s.maxPlayers,[4,6,8,10],c.maxPlayers||10);c.taskCount=pick(s.taskCount,[4,5,6],c.taskCount||4);c.privacy=pick(s.privacy,['public','private'],c.privacy||'public');c.mapId=pick(s.mapId,['orbital','cryos','nebula','derelict'],c.mapId||'orbital');c.mode=pick(s.mode,['classic','horror','survival','team'],c.mode||'classic');c.difficulty=pick(s.difficulty,['easy','normal','hard','expert'],c.difficulty||'normal');c.ranked=s.ranked===true;c.bots=pick(Number(s.bots),[0,1,2,3,4],c.bots||0);if(typeof s.password==='string'){const pw=s.password.slice(0,32);room.passwordHash=pw?hashRoomPassword(pw):null;}broadcast(room);});
   socket.on('kick',id=>{const room=rooms.get(socket.data.roomCode);if(!room||room.G.hostId!==socket.data.playerId||room.G.phase!=='lobby'||id===room.G.hostId||!room.G.players[id])return;for(const [k,v] of room.owners)if(v===id){room.banned.add(k);}const s=room.sockets.get(id);dropPlayer(room,id);if(s){s.emit('removed');s.disconnect(true);}broadcast(room);});
+  socket.on('lobbyReady',value=>{
+    const room=rooms.get(socket.data.roomCode),id=socket.data.playerId;if(!room||!id||room.sockets.get(id)!==socket||room.G.phase!=='lobby')return;
+    const p=room.G.players[id],t=now();if(!p||t-(p.readyAt||0)<250)return;
+    p.ready=value===true;p.readyAt=t;broadcast(room);
+  });
   socket.on('lobbyChat',m=>{
     const room=rooms.get(socket.data.roomCode),id=socket.data.playerId; if(!room||!id||room.sockets.get(id)!==socket)return;
     const G=room.G,p=G.players[id],t=now(); if(!p||socket.data.muted||G.phase!=='lobby'||typeof m!=='string'||t-(p.lobbyAt||0)<700)return;
