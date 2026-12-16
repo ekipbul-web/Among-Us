@@ -1,5 +1,10 @@
 # Changelog
 
+## V3.0.2 — Release metadata alignment
+- Aligned the runtime health version, game document title, PWA description and service-worker cache namespace with the package release.
+- Added regression coverage so future releases cannot silently ship mismatched version metadata.
+
+
 ## V3.0.1 — Android packaging
 - Added Capacitor 7 Android wrapper configuration.
 - Added GitHub Actions workflow to build and upload a debug APK artifact.
