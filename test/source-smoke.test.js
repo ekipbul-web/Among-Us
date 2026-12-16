@@ -10,11 +10,11 @@ const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 
 test('release metadata is v3.2.0 signed Android release', () => {
   assert.equal(pkg.version, '3.2.0');
-  assert.match(server, /const APP_VERSION='3\.1\.0';/);
-  assert.match(client, /<title>Kör Yörünge V3\.1\.0<\/title>/);
+  assert.match(server, /const APP_VERSION='3\.2\.0';/);
+  assert.match(client, /<title>Kör Yörünge V3\.2\.0<\/title>/);
   const manifest = fs.readFileSync(path.join(root, 'public/manifest.webmanifest'), 'utf8');
   const worker = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
-  assert.match(manifest, /V3\.1\.0/);
+  assert.match(manifest, /V3\.2\.0/);
   assert.match(worker, /kor-yorunge-shell-v320/);
 });
 
