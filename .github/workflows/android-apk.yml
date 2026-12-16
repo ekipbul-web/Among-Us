@@ -29,9 +29,9 @@ jobs:
     env:
       GAME_SERVER_URL: ${{ inputs.server_url || vars.GAME_SERVER_URL || 'https://kor-yorunge.onrender.com' }}
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
       ANDROID_VERSION_CODE: ${{ github.run_number }}
       ANDROID_VERSION_NAME: "3.1.0"
 
@@ -126,9 +126,9 @@ jobs:
 
           for name in \
             ANDROID_KEYSTORE_BASE64 \
-            ANDROID_KEYSTORE_PASSWORD \
-            ANDROID_KEY_ALIAS \
-            ANDROID_KEY_PASSWORD
+            KEYSTORE_PASSWORD \
+            KEY_ALIAS \
+            KEY_PASSWORD
           do
             if [[ -z "${!name:-}" ]]; then
               echo "Missing GitHub Actions secret: $name" >&2
