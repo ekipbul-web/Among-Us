@@ -1,13 +1,13 @@
 {
   "name": "Kör Yörünge",
   "short_name": "Kör Yörünge",
-  "description": "Multiplayer social deduction game · V3.2.0",
+  "description": "Modern hybrid multiplayer social deduction and RP game · V4.0.0",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#060914",
-  "theme_color": "#060914",
+  "background_color": "#070b16",
+  "theme_color": "#070b16",
   "icons": [
     {
       "src": "/icon.svg",
