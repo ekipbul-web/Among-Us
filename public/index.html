@@ -1098,7 +1098,7 @@ addEventListener('pointermove',e=>{if(js&&e.pointerId===js.id){const x=e.clientX
 const disc=(x,y,r,f)=>{c.fillStyle=f;c.beginPath();c.arc(x,y,r,0,6.29);c.fill()};
 const box=(x,y,w,h,f)=>{c.fillStyle=f;c.fillRect(x,y,w,h)};
 const VIS=['#7df9ff','#ffd166','#ff6b81','#b8f2a0','#ffffff'],HN=['Şapkasız','Kasket','Taç','Boynuz','Halo','Aşçı'];
-function bot(x,y,col,step,f,h=0,v=0,skin=0,accessory=0){
+function bot(x,y,col,step,f,h=0,v=0,skin=0,accessory=0,emo=-1,time=0){
  const suitColor=SKINS[skin]?.[1]||col;col=suitColor;
  const walk=Math.sin(step)*3.8,bob=Math.abs(Math.sin(step))*.9,top=y-25-bob;
  const suit=c.createLinearGradient(x-15,top,x+15,y+18);
@@ -1110,8 +1110,13 @@ function bot(x,y,col,step,f,h=0,v=0,skin=0,accessory=0){
  box(x-9,y+9,6,10+walk,'#d5deed');box(x+3,y+9,6,10-walk,'#aebbd2');
  box(x-11,y+17+walk,10,4,'#111a30');box(x+1,y+17-walk,10,4,'#111a30');
  // Arms and shoulder armor
- c.save();c.translate(x,y-bob);c.rotate(Math.sin(step)*.07);
- box(-20,-11,7,17,'#27334d');box(13,-11,7,17,'#27334d');
+ c.save();c.translate(x,y-bob);
+ // Social RP gestures are visual-only; server-sent emotes drive the pose.
+ const gesture=emo===0||emo===13?-.78:emo===2||emo===6?-.58:emo===4||emo===8?.62:emo===5||emo===9?.42:emo===11||emo===12?-.28:emo===14?.24:0;
+ const gestureWave=gesture?Math.sin(time/125)*.11:0;
+ c.rotate(Math.sin(step)*.07);
+ c.save();c.translate(-16,-7);c.rotate(gesture+gestureWave);box(-3,-7,7,17,'#27334d');disc(0,-7,4,'#dce7f7');c.restore();
+ c.save();c.translate(16,-7);c.rotate(-gesture*.65-gestureWave);box(-3,-7,7,17,'#27334d');disc(0,-7,4,'#dce7f7');c.restore();
  disc(-16,-7,4,'#dce7f7');disc(16,-7,4,'#dce7f7');c.restore();
  // Torso
  c.fillStyle=suit;c.beginPath();c.moveTo(x-11,y-13-bob);c.quadraticCurveTo(x-15,y-9-bob,x-13,y+9-bob);c.quadraticCurveTo(x,y+14-bob,x+13,y+9-bob);c.lineTo(x+11,y-13-bob);c.quadraticCurveTo(x,y-18-bob,x-11,y-13-bob);c.fill();
@@ -1250,7 +1255,7 @@ function frame(t){if(V.mapId)applyMapLayout(V.mapId);
   d.x+=ex;d.y+=ey;if(Math.abs(ex)+Math.abs(ey)>.4){d.s+=dt*14;if(Math.abs(ex)>.3)d.f=Math.sign(ex);if(p.alive&&Math.random()<.3)parts.push({x:d.x+(Math.random()-.5)*10,y:d.y+17,vx:(Math.random()-.5)*20,vy:-10,l:.5,m:.5,c:'#b8b3e6',r:2+Math.random()*2})}else d.s=0;
   c.globalAlpha=p.alive?1:.45;
   if(p.alive){c.fillStyle='#0006';c.beginPath();c.ellipse(d.x,d.y+18,13,4,0,0,6.29);c.fill();if(own){c.strokeStyle='#ffffff66';c.lineWidth=2;c.beginPath();c.ellipse(d.x,d.y+18,17,6,0,0,6.29);c.stroke()}}
-  if(p.trail&&p.alive){for(let z=0;z<4;z++){c.globalAlpha=.24-z*.045;disc(d.x-(d.x-q.x)*z*.18,d.y+18+z*5,5-z*.7,'#7df9ff')}c.globalAlpha=p.alive?1:.45;}bot(d.x,d.y+(p.alive?0:Math.sin(t/250)*5),COL[p.c],d.s,d.f,p.h,p.v,p.skin||0,p.accessory||0);
+  if(p.trail&&p.alive){for(let z=0;z<4;z++){c.globalAlpha=.24-z*.045;disc(d.x-(d.x-q.x)*z*.18,d.y+18+z*5,5-z*.7,'#7df9ff')}c.globalAlpha=p.alive?1:.45;}bot(d.x,d.y+(p.alive?0:Math.sin(t/250)*5),COL[p.c],d.s,d.f,p.h,p.v,p.skin||0,p.accessory||0,p.emo,t);
   c.font='bold 12px system-ui';const tw=c.measureText(p.name).width+12;c.fillStyle='#000a';c.beginPath();if(c.roundRect)c.roundRect(d.x-tw/2,d.y-56,tw,17,8);else c.rect(d.x-tw/2,d.y-56,tw,17);c.fill();
   c.fillStyle=p.imp?'#ff6b6b':'#fff';c.fillText(p.name,d.x,d.y-43);if(p.emo>=0){c.font='24px system-ui';c.fillText(EMO[p.emo],d.x,d.y-74)}c.globalAlpha=1}
  for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.l-=dt;if(p.l<=0){parts.splice(i,1);continue}p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.96;p.vy*=.96;c.globalAlpha=Math.min(1,p.l/p.m);disc(p.x,p.y,p.r,p.c)}c.globalAlpha=1;
