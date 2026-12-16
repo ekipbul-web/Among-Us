@@ -93,6 +93,14 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
+      - name: Prepare Capacitor icon and splash sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p assets
+          cp public/icon-512.png assets/icon-only.png
+          cp public/icon-512.png assets/splash.png
+
       - name: Validate project files
         shell: bash
         run: |
