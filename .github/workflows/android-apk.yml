@@ -54,6 +54,9 @@ jobs:
       # The previous workflow sent all package names as one sdkmanager argument.
       - name: Set up Android command-line tools
         uses: android-actions/setup-android@v3
+        with:
+          # "tools" is a retired SDK package and fails on current Ubuntu runners.
+          packages: platform-tools
 
       - name: Install Android SDK packages
         shell: bash
