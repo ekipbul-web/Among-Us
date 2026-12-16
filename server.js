@@ -84,7 +84,7 @@ async function resolveAdminToken(token){
 function adminHas(role,permission){const p=ADMIN_ROLES[role]?.permissions||[];return p.includes('*')||p.includes(permission);}
 function adminPermissionFor(req){
  const p=req.path,m=req.method;
- if(p==='/api/admin/roles')return m==='GET'?'view_users':'manage_staff';
+ if(p==='/api/admin/roles')return m==='GET'?'view_users':'manage_staff_below';
  if(p==='/api/admin/command')return 'view_dashboard';
  if(p==='/api/admin/sanctions')return m==='GET'?'view_dashboard':'sanction';
  if(p.startsWith('/api/admin/sanctions/'))return 'lift_sanction';
