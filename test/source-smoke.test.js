@@ -294,3 +294,13 @@ test('V4 private chats refresh automatically without overlapping requests',()=>{
  assert.match(client,/friendsRefreshBusy=false/);
  assert.match(client,/document\.hidden/);
 });
+
+test('V4 friend profile endpoint is friend-gated and returns limited public fields',()=>{
+ assert.match(server,/app\.get\('\/api\/account\/profile\/:username',authRequired/);
+ assert.match(server,/Profilə baxmaq üçün əvvəlcə dost olmalısınız/);
+ assert.match(server,/online:!!sock\?\.connected/);
+ assert.match(server,/stats:\{level:/);
+ assert.match(client,/id="m-player-profile"/);
+ assert.match(client,/data-profile=/);
+ assert.match(client,/openFriendProfile/);
+});
