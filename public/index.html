@@ -734,6 +734,7 @@ function connect(){
   $('code').textContent=code;socket.emit('voice:join');
  });
  socket.on('gameState',state=>onView(state));
+ socket.on('lobbyStartBlocked',()=>toast('Oyuna başlamaq üçün bütün oyunçular hazır olmalıdır.'));
  socket.on('friend:invite',invite=>{if(Date.now()>invite.expiresAt)return;askConfirm('Arkadaş daveti',invite.from+' seni '+invite.code+' odasına çağırıyor. Katılmak ister misin?','Katıl',async()=>{try{const d=await api('/api/account/invites/'+encodeURIComponent(invite.id)+'/accept','POST',{});pendingAccountInviteToken=d.token;openInvite(d.code);}catch(e){toast(e.message)}});});
  socket.on('account:replaced',()=>{toast('Hesabın başka bir oturumda açıldı.');});
  socket.on('gameEvent',kind=>onEv(kind));
@@ -922,7 +923,9 @@ function renderLobby(s,list,m){
  setScroll('lchat',(s.lobbyChat&&s.lobbyChat.length)?s.lobbyChat.map(c=>c.kind==='me'?`<div class="cm rp-action"><i><b style="color:${COL[c.c]}">${esc(c.n)}</b> ${esc(c.m)}</i></div>`:c.kind==='do'?`<div class="cm rp-do"><b style="color:${COL[c.c]}">${esc(c.n)}</b> <span>[DO] ${esc(c.m)}</span></div>`:`<div class="cm"><b style="color:${COL[c.c]}">${esc(c.n)}</b>${esc(c.m)}</div>`).join(''):'<div class="empty">Henüz mesaj yok. /me ile hareketini, /do ile çevre etkileşimini yaz.</div>');
  const hostP=list.find(([k,p])=>p.host);
  $('start').hidden=!host;$('wt').hidden=host;$('wt').textContent=hostP?`${hostP[1].name} oyunu başlatınca oyun başlayacak…`:'Kurucunun oyunu başlatması bekleniyor…';
- const projected=n+(cf.bots>0?Math.max(cf.bots,4-n):0);$('start').disabled=projected<4;$('startT').textContent=projected<4?`En az 4 oyuncu gerek (${n}+${cf.bots||0} bot)`:(n<4?'Botlarla oyunu başlat':'Oyunu başlat');
+ const projected=n+(cf.bots>0?Math.max(cf.bots,4-n):0),allReady=humans.length>0&&ready===humans.length;
+ $('start').disabled=projected<4||!allReady;
+ $('startT').textContent=projected<4?`En az 4 oyuncu gerek (${n}+${cf.bots||0} bot)`:!allReady?`Hazırlık bekleniyor (${ready}/${humans.length})`:(n<4?'Botlarla oyunu başlat':'Oyunu başlat');
 }
 function onView(s){
  applyMapLayout(s.mapId||s.cfg?.mapId||'orbital');
