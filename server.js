@@ -48,7 +48,7 @@ app.get('/api/storage-status',(_req,res)=>res.json({ok:true,mode:store.mode,pers
 app.post('/api/account/register',async(req,res)=>{try{if(accountLimit(req,res))return;const username=accountName(req.body?.username),password=String(req.body?.password||'');if(!validAccount(username))return res.status(400).json({ok:false,error:'Kullanıcı adı 3-18 karakter; harf, rakam ve _ kullan.'});if(password.length<8||password.length>128)return res.status(400).json({ok:false,error:'Şifre 8-128 karakter olmalı.'});if(await store.get('account:'+username))return res.status(409).json({ok:false,error:'Bu kullanıcı adı zaten kullanılıyor.'});const salt=crypto.randomBytes(16).toString('hex');const account={username,salt,passwordHash:passHash(password,salt),createdAt:Date.now(),profile:{displayName:username,look:{h:0,v:0,skin:0,accessory:0}},stats:{games:0,wins:0,kills:0,tasks:0,crew:0,impostor:0,xp:0,level:1},cosmetics:{owned:['skin-0','hat-0'],equipped:{skin:0,hat:0}},friends:[]};const created=await store.create('account:'+username,account);if(!created)return res.status(409).json({ok:false,error:'Bu kullanıcı adı zaten kullanılıyor.'});res.json({ok:true,token:makeToken(username),account:publicAccount(account)});}catch(e){console.error('register',e);res.status(503).json({ok:false,error:'Hesap depolama servisine ulaşılamadı.'});}});
 app.post('/api/account/login',async(req,res)=>{try{if(accountLimit(req,res))return;const username=accountName(req.body?.username),password=String(req.body?.password||'');const a=validAccount(username)?await store.get('account:'+username):null;if(!a||!a.salt||!a.passwordHash||!safePasswordCheck(password,a))return res.status(401).json({ok:false,error:'Kullanıcı adı veya şifre hatalı.'});res.json({ok:true,token:makeToken(username),account:publicAccount(a)});}catch(e){console.error('login',e);res.status(503).json({ok:false,error:'Hesap servisi geçici olarak kullanılamıyor.'});}});
 function safePasswordCheck(password,a){try{const x=Buffer.from(passHash(password,a.salt),'hex'),y=Buffer.from(a.passwordHash,'hex');return x.length===y.length&&crypto.timingSafeEqual(x,y);}catch(_){return false;}}
-function publicAccount(a){return {username:a.username,profile:a.profile,stats:a.stats,cosmetics:a.cosmetics,friends:a.friends||[]};}
+function publicAccount(a){return {username:a.username,profile:a.profile,stats:a.stats,cosmetics:a.cosmetics,friends:a.friends||[],adminRole:ADMIN_ROLES[a.adminRole]?a.adminRole:null};}
 app.get('/api/account/me',authRequired,async(req,res)=>{const a=await store.get('account:'+req.account);if(!a)return res.status(404).json({ok:false});res.json({ok:true,account:publicAccount(a)});});
 app.put('/api/account/profile',authRequired,async(req,res)=>{try{const a=await store.get('account:'+req.account);if(!a)return res.status(404).json({ok:false});const p=req.body?.profile||{},l=p.look&&typeof p.look==='object'?p.look:{};a.profile={...(a.profile||{}),displayName:String(p.displayName||a.username).replace(/[<>\x00-\x1f]/g,'').trim().slice(0,18)||a.username,look:{h:Number.isInteger(l.h)?Math.max(0,Math.min(5,l.h)):0,v:Number.isInteger(l.v)?Math.max(0,Math.min(4,l.v)):0,skin:Number.isInteger(l.skin)?Math.max(0,Math.min(14,l.skin)):0,accessory:Number.isInteger(l.accessory)?Math.max(0,Math.min(7,l.accessory)):0,trail:l.trail===true}};const owned=new Set(['skin-0','hat-0',...SHOP_ITEMS.map(x=>x.id)]),old=a.cosmetics&&typeof a.cosmetics==='object'?a.cosmetics:{owned:['skin-0','hat-0'],equipped:{}};a.cosmetics={owned:Array.isArray(old.owned)?[...new Set(old.owned.filter(x=>typeof x==='string'&&owned.has(x)))]:['skin-0','hat-0'],equipped:{}};const equipped=old.equipped&&typeof old.equipped==='object'?old.equipped:{};for(const type of ['skin','hat','trail']){const id=equipped[type];const item=SHOP_ITEMS.find(x=>x.id===id&&x.type===type);if(item&&a.cosmetics.owned.includes(id))a.cosmetics.equipped[type]=id;}await store.put('account:'+req.account,a);res.set('Cache-Control','no-store').json({ok:true,account:publicAccount(a)});}catch(e){res.status(503).json({ok:false,error:'Profil kaydedilemedi.'});}});
 app.post('/api/account/stats',authRequired,(_req,res)=>res.status(410).json({ok:false,error:'İstemci kaynaklı istatistik güncellemesi devre dışı. Ödüller yalnızca doğrulanmış sunucu maç sonuçlarından verilir.'}));
@@ -84,7 +84,7 @@ async function resolveAdminToken(token){
 function adminHas(role,permission){const p=ADMIN_ROLES[role]?.permissions||[];return p.includes('*')||p.includes(permission);}
 function adminPermissionFor(req){
  const p=req.path,m=req.method;
- if(p==='/api/admin/roles')return m==='GET'?'view_users':'manage_staff';
+ if(p==='/api/admin/roles')return m==='GET'?'view_users':'manage_staff_below';
  if(p==='/api/admin/command')return 'view_dashboard';
  if(p==='/api/admin/sanctions')return m==='GET'?'view_dashboard':'sanction';
  if(p.startsWith('/api/admin/sanctions/'))return 'lift_sanction';
@@ -102,10 +102,11 @@ async function adminOnly(req,res,next){
  if(!hitWindow(adminRequests,ip,120,60000))return res.status(429).json({ok:false,error:'Yönetici API istek sınırı aşıldı.'});
  const failed=(adminAttempts.get(ip)||[]).filter(x=>Date.now()-x<60000);
  if(failed.length>=8)return res.status(429).json({ok:false,error:'Çok fazla hatalı yönetici girişi. Bir dakika bekleyin.'});
- const identity=await resolveAdminToken(req.headers['x-admin-token']);
+ let identity=await resolveAdminToken(req.headers['x-admin-token']);
+ if(!identity){const accountUser=tokenUser(req);if(accountUser){const account=await store.get('account:'+accountUser),role=account?.adminRole;if(ADMIN_ROLES[role])identity={username:accountUser,role,root:role==='project-management'||role==='curator',account:true};}}
  if(!identity){hitWindow(adminAttempts,ip,8,60000);return res.status(401).json({ok:false,error:'Yönetici erişimi reddedildi.'});}
  if(!identity.root&&!adminHas(identity.role,adminPermissionFor(req)))return res.status(403).json({ok:false,error:'Bu komut için rütbenin yetkisi yok.'});
- req.adminUser=identity.username;req.adminRole=identity.role;req.adminRoot=identity.root;
+ req.adminUser=identity.username;req.adminRole=identity.role;req.adminRoot=identity.root;req.adminAccount=!!identity.account;
  if((req.method==='POST'||req.method==='PATCH'||req.method==='DELETE')&&req.get('origin')){try{if(new URL(req.get('origin')).host!==req.get('host'))return res.status(403).json({ok:false,error:'İstek kaynağı reddedildi.'});}catch(_){return res.status(403).json({ok:false,error:'İstek kaynağı geçersiz.'});}}
  next();
 }
@@ -123,29 +124,34 @@ app.post('/api/admin/login',async(req,res)=>{
   res.set('Cache-Control','no-store').json({ok:true,token,username,role:record.role,roleName:role.name,permissions:role.permissions});
  }catch(e){res.status(503).json({ok:false,error:'Admin giriş servisi kullanılamıyor.'});}
 });
-app.get('/api/admin/me',adminOnly,(req,res)=>res.set('Cache-Control','no-store').json({ok:true,username:req.adminUser,role:req.adminRole,roleName:ADMIN_ROLES[req.adminRole]?.name,permissions:ADMIN_ROLES[req.adminRole]?.permissions||[]}));
+app.get('/api/admin/me',adminOnly,(req,res)=>res.set('Cache-Control','no-store').json({ok:true,username:req.adminUser,role:req.adminRole,roleName:ADMIN_ROLES[req.adminRole]?.name,permissions:ADMIN_ROLES[req.adminRole]?.permissions||[],accountBound:!!req.adminAccount}));
 app.get('/api/admin/roles',adminOnly,async(req,res)=>{
- const rows=await store.list('admin-user:');
- res.json({ok:true,roles:rows.map(x=>({username:x.payload?.username||x.id.slice('admin-user:'.length),role:x.payload?.role,roleName:ADMIN_ROLES[x.payload?.role]?.name,disabled:!!x.payload?.disabled})).filter(x=>ADMIN_ROLES[x.role]),available:Object.entries(ADMIN_ROLES).map(([id,r])=>({id,name:r.name,permissions:r.permissions}))});
+ const accounts=await store.list('account:'),legacy=await store.list('admin-user:');
+ const roles=accounts.map(x=>({username:x.payload?.username||x.id.slice('account:'.length),role:x.payload?.adminRole,roleName:ADMIN_ROLES[x.payload?.adminRole]?.name,disabled:false,accountBound:true})).filter(x=>ADMIN_ROLES[x.role]);
+ for(const x of legacy){const username=x.payload?.username||x.id.slice('admin-user:'.length);if(!roles.some(r=>r.username===username)&&ADMIN_ROLES[x.payload?.role])roles.push({username,role:x.payload.role,roleName:ADMIN_ROLES[x.payload.role].name,disabled:!!x.payload.disabled,accountBound:false});}
+ res.json({ok:true,roles,available:Object.entries(ADMIN_ROLES).map(([id,r])=>({id,name:r.name,permissions:r.permissions}))});
 });
 app.post('/api/admin/roles',adminOnly,async(req,res)=>{
  try{
   if(!req.adminRoot&&!adminHas(req.adminRole,'manage_staff_below'))return res.status(403).json({ok:false,error:'Rütbe atama yetkin yok.'});
-  const username=accountName(req.body?.username),password=String(req.body?.password||''),role=String(req.body?.role||'');
-  if(!validAccount(username)||password.length<10||password.length>128||!ADMIN_ROLES[role])return res.status(400).json({ok:false,error:'Geçerli kullanıcı adı, en az 10 karakterli şifre ve rütbe gerekli.'});
+  const username=accountName(req.body?.username),role=String(req.body?.role||'');
+  if(!validAccount(username)||!ADMIN_ROLES[role])return res.status(400).json({ok:false,error:'Mevcut oyun hesabının kullanıcı adı ve geçerli rütbe gerekli.'});
   if(role==='project-management'&&!req.adminRoot)return res.status(403).json({ok:false,error:'Project Management rütbesini yalnızca kök yönetici atayabilir.'});
   if(!req.adminRoot&&['curator','deputy-curator','chief-admin'].includes(role))return res.status(403).json({ok:false,error:'Bu üst rütbeyi yalnızca kök yönetici atayabilir.'});
-  const old=await store.get('admin-user:'+username);if(old)return res.status(409).json({ok:false,error:'Bu admin kullanıcı adı zaten kayıtlı.'});
-  const salt=crypto.randomBytes(16).toString('hex'),record={username,role,salt,passwordHash:passHash(password,salt),createdAt:now(),createdBy:req.adminUser,disabled:false};
-  await store.create('admin-user:'+username,record);await adminAudit(req,'admin.role.assign',username,{role});
-  res.status(201).json({ok:true,admin:{username,role,roleName:ADMIN_ROLES[role].name}});
- }catch(e){res.status(503).json({ok:false,error:'Admin rütbesi kaydedilemedi.'});}
+  const account=await store.get('account:'+username);if(!account)return res.status(404).json({ok:false,error:'Bu kullanıcı adına aid oyun hesabı tapılmadı.'});
+  const previous=account.adminRole||null;account.adminRole=role;await store.put('account:'+username,account);
+  const legacy=await store.get('admin-user:'+username);if(legacy)await store.del('admin-user:'+username);
+  await adminAudit(req,'admin.role.assign',username,{role,previous,accountBound:true});
+  res.status(201).json({ok:true,admin:{username,role,roleName:ADMIN_ROLES[role].name,accountBound:true}});
+ }catch(e){res.status(503).json({ok:false,error:'Hesap rütbesi kaydedilemedi.'});}
 });
 app.delete('/api/admin/roles/:username',adminOnly,async(req,res)=>{
- const username=accountName(req.params.username),record=await store.get('admin-user:'+username);
- if(!record)return res.status(404).json({ok:false,error:'Admin bulunamadı.'});
- if(record.role==='project-management'||record.role==='curator')return res.status(403).json({ok:false,error:'Bu üst rütbe bu panelden kaldırılamaz.'});
+ const username=accountName(req.params.username);
  if(!req.adminRoot&&!adminHas(req.adminRole,'manage_staff_below'))return res.status(403).json({ok:false,error:'Rütbe kaldırma yetkin yok.'});
+ const account=await store.get('account:'+username);
+ if(account&&ADMIN_ROLES[account.adminRole]){if(['project-management','curator'].includes(account.adminRole))return res.status(403).json({ok:false,error:'Bu üst rütbe bu panelden kaldırılamaz.'});const role=account.adminRole;delete account.adminRole;await store.put('account:'+username,account);await adminAudit(req,'admin.role.remove',username,{role,accountBound:true});return res.json({ok:true});}
+ const record=await store.get('admin-user:'+username);if(!record)return res.status(404).json({ok:false,error:'Admin bulunamadı.'});
+ if(record.role==='project-management'||record.role==='curator')return res.status(403).json({ok:false,error:'Bu üst rütbe bu panelden kaldırılamaz.'});
  await store.del('admin-user:'+username);await adminAudit(req,'admin.role.remove',username,{role:record.role});res.json({ok:true});
 });
 app.post('/api/admin/command',adminOnly,async(req,res)=>{
