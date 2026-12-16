@@ -267,3 +267,10 @@ test('V4 friend requests and incoming room invites have working delegated click 
  assert.match(client,/api\/account\/friends\/requests\//);
  assert.match(client,/api\/account\/invites\//);
 });
+
+ 
+test('V4 friend list shows server-derived online presence',()=>{
+ assert.match(server,/online:!!accountSockets\.get\(u\)\?\.connected/);
+ assert.match(client,/friend-presence \$\{f\.online\?'online':'offline'\}/);
+ assert.match(client,/f\.online\?'Çevrimiçi':'Çevrimdışı'/);
+});
