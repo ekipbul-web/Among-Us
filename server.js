@@ -436,7 +436,7 @@ function act(room,id,m) {
     if(!Number.isFinite(m.x)||!Number.isFinite(m.y)||m.tp!==p.tp)return;
     const d=dist(p,m); if(d<=p.b&&(!p.alive||walkPath(p,m,G.cfg.mapId))&&(!(G.doorsUntil>t)||!doorBlocked(p,m))){p.b-=d;p.x=m.x;p.y=m.y;p.moveStrikes=Math.max(0,(p.moveStrikes||0)-1);}else if(d>p.b+8||!walkPath(p,m,G.cfg.mapId)){p.moveStrikes=(p.moveStrikes||0)+1;G.securityEvents=G.securityEvents||[];if(p.moveStrikes>=8&&t-(p.lastSecurityNotice||0)>30000){G.securityEvents.push({at:t,player:p.name,type:'movement_validation'});G.securityEvents=G.securityEvents.slice(-100);p.lastSecurityNotice=t;}}
   }
-  if(m.t==='emo'&&p.alive&&Number.isInteger(m.k)&&m.k>=0&&m.k<6&&t-p.eat>1500){p.emo=m.k;p.eu=t+3000;p.eat=t;}
+  if(m.t==='emo'&&p.alive&&Number.isInteger(m.k)&&m.k>=0&&m.k<18&&t-p.eat>1500){p.emo=m.k;p.eu=t+3000;p.eat=t;}
   if(m.t==='task'){const s=mapFor(G.cfg.mapId).spots[m.i];if(Number.isInteger(m.i)&&s&&p.role==='c'&&p.tasks.includes(m.i)&&!p.done.includes(m.i)&&!G.comms&&dist(p,P(s[0],s[1]))<90&&t-p.last>1500){p.done.push(m.i);p.last=t;p.st.t++;}}
   if(!p.alive)return;
   if(m.t==='kill'&&imp&&t>=p.cd){
