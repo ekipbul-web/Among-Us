@@ -199,7 +199,9 @@ test('premium branding and admin shortcut are present and cache version is refre
   assert.match(fs.readFileSync(path.join(root,'public/icon.svg'),'utf8'),/Kör Yörünge/);
   assert.match(fs.readFileSync(path.join(root,'server.js'),'utf8'),/\['\/adminlgu','\/adminlgu\/'\]/);
 });
-test('V3.2 wardrobe persists locally and sanitizes account cosmetics on server',()=>{\n  assert.match(client,/wardrobeAccessories/);assert.match(client,/Görünüm bu cihazda kaydedildi/);assert.match(server,/old\.owned\.filter/);assert.doesNotMatch(server,/if\(p\.cosmetics&&typeof p\.cosmetics==='object'\)a\.cosmetics=p\.cosmetics/);\n});\ntest('admin command set includes online, room inspection and warning history',()=>{\n  for(const command of ['/online','/roominfo','/warnings'])assert.ok(server.includes("'"+command+"'"),command);\n  assert.match(server,/Çevrimiçi:/);assert.match(server,/Aktif odalar:/);\n});\ntest('server and admin inline JavaScript parse without syntax errors',()=>{
+test('V3.2 wardrobe persists locally and sanitizes account cosmetics on server',()=>{\n  assert.match(client,/wardrobeAccessories/);assert.match(client,/Görünüm bu cihazda kaydedildi/);assert.match(server,/old\.owned\.filter/);assert.doesNotMatch(server,/if\(p\.cosmetics&&typeof p\.cosmetics==='object'\)a\.cosmetics=p\.cosmetics/);\n});
+test('admin command set includes online, room inspection and warning history',()=>{\n  for(const command of ['/online','/roominfo','/warnings'])assert.ok(server.includes("'"+command+"'"),command);\n  assert.match(server,/Çevrimiçi:/);assert.match(server,/Aktif odalar:/);\n});
+test('server and admin inline JavaScript parse without syntax errors',()=>{
   assert.doesNotThrow(()=>new vm.Script(server));
   const panel=fs.readFileSync(path.join(root,'public','admin.html'),'utf8');
   const scripts=[...panel.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)];
