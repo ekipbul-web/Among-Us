@@ -405,6 +405,8 @@ function resetLobby(room) {
 function startGame(room,id) {
   const G=room.G;
   if(id!==G.hostId || G.phase!=='lobby') return;
+  const humans=Object.values(G.players).filter(p=>!p.bot);
+  if(!humans.length||humans.some(p=>!p.ready)){const hostSocket=room.sockets.get(id);if(hostSocket?.connected)hostSocket.emit('lobbyStartBlocked');return;}
   const ids=Object.keys(G.players);
   const botCount=Math.min((G.cfg.bots>0?Math.max(G.cfg.bots,Math.max(0,4-ids.length)):0),Math.max(0,(G.cfg.maxPlayers||10)-ids.length));
   if(ids.length+botCount<4)return;
