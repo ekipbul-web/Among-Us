@@ -8,14 +8,14 @@ const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
 const client = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 
-test('release metadata is v3.2.0 signed Android release', () => {
-  assert.equal(pkg.version, '3.2.0');
-  assert.match(server, /const APP_VERSION='3\.2\.0';/);
-  assert.match(client, /<title>Kör Yörünge V3\.2\.0<\/title>/);
+test('release metadata is v4.0.0 modern hybrid release', () => {
+  assert.equal(pkg.version, '4.0.0');
+  assert.match(server, /const APP_VERSION='4\.0\.0';/);
+  assert.match(client, /<title>Kör Yörünge V4\.0\.0<\/title>/);
   const manifest = fs.readFileSync(path.join(root, 'public/manifest.webmanifest'), 'utf8');
   const worker = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
-  assert.match(manifest, /V3\.2\.0/);
-  assert.match(worker, /kor-yorunge-shell-v320/);
+  assert.match(manifest, /V4\.0\.0/);
+  assert.match(worker, /kor-yorunge-shell-v400/);
 });
 
 test('server enforces four players before starting', () => {
@@ -215,4 +215,13 @@ test('server and admin inline JavaScript parse without syntax errors',()=>{
   const scripts=[...panel.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)];
   assert.ok(scripts.length>0,'admin panel inline script exists');
   for(const item of scripts)assert.doesNotThrow(()=>new vm.Script(item[1]));
+});
+
+test('V4.0 modern hybrid foundation applies responsive premium UI and refreshes app shell',()=>{
+ assert.match(client,/<body class="v4-modern">/);
+ assert.match(client,/V4\.0\.0/);
+ assert.match(client,/prefers-reduced-motion:reduce/);
+ assert.match(client,/focus-visible/);
+ assert.match(server,/const APP_VERSION='4\.0\.0';/);
+ assert.match(fs.readFileSync(path.join(root,'public/sw.js'),'utf8'),/kor-yorunge-shell-v400/);
 });
