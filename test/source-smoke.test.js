@@ -15,7 +15,7 @@ test('release metadata is v3.1.0 signed Android release', () => {
   const manifest = fs.readFileSync(path.join(root, 'public/manifest.webmanifest'), 'utf8');
   const worker = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
   assert.match(manifest, /V3\.1\.0/);
-  assert.match(worker, /kor-yorunge-shell-v310/);
+  assert.match(worker, /kor-yorunge-shell-v311/);
 });
 
 test('server enforces four players before starting', () => {
@@ -192,6 +192,13 @@ test('V3.1 admin login, eleven staff ranks and slash commands are server-authori
 });
 
 
+test('premium branding and admin shortcut are present and cache version is refreshed',()=>{
+  assert.match(client,/entry-banner/);
+  assert.match(client,/adminShortcut/);
+  assert.match(client,/stopImmediatePropagation/);
+  assert.match(fs.readFileSync(path.join(root,'public/icon.svg'),'utf8'),/Kör Yörünge/);
+  assert.match(fs.readFileSync(path.join(root,'server.js'),'utf8'),/\['\/adminlgu','\/adminlgu\/'\]/);
+});
 test('server and admin inline JavaScript parse without syntax errors',()=>{
   assert.doesNotThrow(()=>new vm.Script(server));
   const panel=fs.readFileSync(path.join(root,'public','admin.html'),'utf8');
