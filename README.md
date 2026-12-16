@@ -1,4 +1,4 @@
-# KÖR YÖRÜNGE V3.0.1
+# KÖR YÖRÜNGE V3.0.2
 
 Node.js 20+, Express, Socket.IO and the existing local JSON / Supabase / optional Redis storage stack. V3.0.0 is a substantial feature expansion on the actual V2.9.0 source archive.
 
