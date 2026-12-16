@@ -338,6 +338,18 @@ body.v4-modern .vhead h2{letter-spacing:-.025em}
  body.v4-modern *,body.v4-modern *:before,body.v4-modern *:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
 /* ================= END V4.0 UI ================= */
+/* V4 lobby readiness */
+body.v4-modern .lobby-controls{display:flex;gap:9px;align-items:stretch}
+body.v4-modern .lobby-controls #readyToggle{flex:0 0 42%;min-height:52px;border:1px solid #ffffff28;background:#17233d;color:#dbe5ff}
+body.v4-modern .lobby-controls #readyToggle.is-ready{background:linear-gradient(120deg,#0c806c,#16a88c);border-color:#5cebd0;color:#fff;box-shadow:0 8px 24px #16a88c35}
+body.v4-modern .lobby-controls #start{flex:1;min-width:0}
+body.v4-modern .ready-summary{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 10px;padding:10px 12px;border:1px solid #ffffff16;border-radius:13px;background:#080f20;color:#aebbd9;font-size:12px}
+body.v4-modern .ready-track{height:5px;flex:1;max-width:90px;border-radius:99px;background:#ffffff18;overflow:hidden}
+body.v4-modern .ready-track i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#36d9b5,#7e9dff);transition:width .2s}
+body.v4-modern .tag.ready{background:#18b99424;color:#6af0cf}
+body.v4-modern .tag.waiting{background:#ffffff10;color:#a8b3ce}
+@media(max-width:390px){body.v4-modern .lobby-controls{gap:7px}body.v4-modern .lobby-controls #readyToggle{flex-basis:40%;padding:11px 8px;font-size:13px}}
+
 </style></head><body class="v4-modern">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -467,7 +479,7 @@ body.v4-modern .vhead h2{letter-spacing:-.025em}
   <div class="invbox"><div class="url" id="invUrl"></div><button class="ib" id="copyLink" aria-label="Bağlantıyı kopyala"><svg class="i"><use href="#i-copy"/></svg></button><button class="ib" id="share" aria-label="Paylaş"><svg class="i"><use href="#i-share"/></svg></button></div></div>
  <div class="lgrid">
   <div class="lcol">
-   <div class="card"><div class="chead"><h3>Oyuncular</h3><span class="chip" id="pcount"></span><span class="chip" id="mapChip"></span></div><div id="list"></div></div>
+   <div class="card"><div class="chead"><h3>Oyuncular</h3><span class="chip" id="pcount"></span><span class="chip" id="mapChip"></span></div><div class="ready-summary" id="readySummary"><span id="readyText">Hazırlık durumu yükleniyor…</span><span class="ready-track"><i id="readyBar" style="width:0%"></i></span></div><div id="list"></div></div>
    <div class="card"><div class="chead"><h3>Lobi sohbeti</h3></div><div id="lchat"></div><div class="crow"><input id="lci" maxlength="120" placeholder="Mesaj yaz…" autocomplete="off" enterkeyhint="send"><button class="ib" id="lcs" aria-label="Gönder"><svg class="i"><use href="#i-send"/></svg></button></div></div>
   </div>
   <div class="lcol">
@@ -477,7 +489,7 @@ body.v4-modern .vhead h2{letter-spacing:-.025em}
     <button class="ghost sm" id="pwClear">Şifreyi kaldır</button></div>
   </div>
  </div>
- <div class="actions"><div class="waitbox" id="wt">Kurucunun oyunu başlatması bekleniyor…</div><button class="go" id="start"><svg class="i"><use href="#i-play"/></svg><span id="startT">Oyunu başlat</span></button></div>
+ <div class="actions"><div class="waitbox" id="wt">Kurucunun oyunu başlatması bekleniyor…</div><div class="lobby-controls"><button class="sec" id="readyToggle" type="button" aria-pressed="false">○ Hazıram</button><button class="go" id="start"><svg class="i"><use href="#i-play"/></svg><span id="startT">Oyunu başlat</span></button></div></div>
 </div></div>
 
 <!-- ================= TOPLANTI ================= -->
@@ -765,6 +777,7 @@ async function copyText(t,msg){try{await navigator.clipboard.writeText(t);toast(
 $('code').onclick=()=>copyText(code,'Oda kodu kopyalandı');
 $('copyLink').onclick=()=>copyText(inviteUrl(),'Davet bağlantısı kopyalandı');
 $('share').onclick=async()=>{const url=inviteUrl();if(navigator.share){try{await navigator.share({title:'Kör Yörünge',text:'Kör Yörünge odasına katıl! Oda kodu: '+code,url});return}catch(e){if(e&&e.name==='AbortError')return}}copyText(url,'Davet bağlantısı kopyalandı')};
+$('readyToggle').onclick=()=>{if(V.phase==='lobby')socket?.emit('lobbyReady',!V.players?.[V.me?.id]?.ready)};
 $('start').onclick=()=>socket?.emit('startGame');
 $('list').onclick=e=>{
  const b=e.target.closest('[data-act]');if(!b||!host)return;const k=b.dataset.k,p=V.players[k];if(!p)return;
@@ -895,11 +908,14 @@ function setScroll(id,h){if(html[id]===h)return;const el=$(id),stick=el.scrollTo
 function renderLobby(s,list,m){
  const cf=s.cfg||{},max=cf.maxPlayers||10,n=list.length,hasPw=!!(s.roomOptions&&s.roomOptions.password);
  $('code').textContent=code;$('invUrl').textContent=inviteUrl();
+ const humans=list.filter(([,p])=>!p.bot&&!p.off),ready=humans.filter(([,p])=>p.ready).length,readyPct=humans.length?Math.round(ready/humans.length*100):0;
+ $('readyText').textContent=`Hazır: ${ready}/${humans.length} oyuncu`;$('readyBar').style.width=readyPct+'%';
+ $('readyToggle').classList.toggle('is-ready',!!m.ready);$('readyToggle').setAttribute('aria-pressed',m.ready?'true':'false');$('readyToggle').textContent=m.ready?'✓ Hazırsan':'○ Hazıram';
  $('pcount').innerHTML=ic('users')+n+'/'+max; $('mapChip').textContent=({orbital:'Yörünge İstasyonu',cryos:'Kriyo Üssü',nebula:'Nebula Laboratuvarı',derelict:'Terk Edilmiş Gemi'})[cf.mapId||'orbital']+' · '+({classic:'Klasik',horror:'Korku',survival:'Hayatta Kalma',team:'Takım Savaşı'})[cf.mode||'classic']+' · '+(cf.bots||0)+' bot';
  $('lockChip').hidden=!hasPw;
  $('visChip').innerHTML=ic(cf.privacy==='private'?'lock':'globe')+(cf.privacy==='private'?'Gizli oda':'Açık oda');
  const slots=Math.min(max-n,2);
- set('list',list.map(([k,p])=>`<div class="pl"><div class="av" style="background:${COL[p.c]}">${esc((p.name[0]||'?').toUpperCase())}</div><div class="pi"><div class="nm">${esc(p.name)}${k===s.me.id?'<span class="tag me">Sen</span>':''}${p.host?`<span class="tag">${ic('crown').replace('class="i"','class="i" style="width:11px;height:11px;vertical-align:-1px"')} Kurucu</span>`:''}${p.off?'<span class="tag off">Bağlantı yok</span>':''}</div><small>🏆 ${p.st.w}/${p.st.g} · ⚡ ${p.st.k} · ✔ ${p.st.t}</small></div>${host&&k!==s.me.id?`<div class="acts"><button class="ib sm" data-act="host" data-k="${esc(k)}" aria-label="Kurucuyu devret" title="Kurucuyu devret">${ic('crown')}</button><button class="ib sm" data-act="kick" data-k="${esc(k)}" aria-label="Çıkar" title="Odadan çıkar">${ic('x')}</button></div>`:''}</div>`).join('')+Array.from({length:Math.max(0,slots)},()=>'<div class="slot">Oyuncu bekleniyor…</div>').join(''));
+ set('list',list.map(([k,p])=>`<div class="pl"><div class="av" style="background:${COL[p.c]}">${esc((p.name[0]||'?').toUpperCase())}</div><div class="pi"><div class="nm">${esc(p.name)}${k===s.me.id?'<span class="tag me">Sen</span>':''}${p.host?`<span class="tag">${ic('crown').replace('class="i"','class="i" style="width:11px;height:11px;vertical-align:-1px"')} Kurucu</span>`:''}${p.off?'<span class="tag off">Bağlantı yok</span>':p.ready?'<span class="tag ready">Hazır</span>':'<span class="tag waiting">Bekliyor</span>'}</div><small>🏆 ${p.st.w}/${p.st.g} · ⚡ ${p.st.k} · ✔ ${p.st.t}</small></div>${host&&k!==s.me.id?`<div class="acts"><button class="ib sm" data-act="host" data-k="${esc(k)}" aria-label="Kurucuyu devret" title="Kurucuyu devret">${ic('crown')}</button><button class="ib sm" data-act="kick" data-k="${esc(k)}" aria-label="Çıkar" title="Odadan çıkar">${ic('x')}</button></div>`:''}</div>`).join('')+Array.from({length:Math.max(0,slots)},()=>'<div class="slot">Oyuncu bekleniyor…</div>').join(''));
  $('cfgNote').textContent=host?'Yalnızca sen değiştirebilirsin':'Kurucu ayarlar';
  set('cfgbox',CFG.map(([k,label,opts])=>`<div class="cfgrow"><span class="lbl">${label}</span><div class="seg ${host?'':'ro'}" data-k="${k}">${opts.map(o=>`<button data-v="${esc(String(o[0]))}" class="${String(cf[k]??(k==='imp'?0:''))===String(o[0])?'on':''}" ${(!host||(k==='maxPlayers'&&o[0]<n))?'disabled':''}>${o[1]}</button>`).join('')}</div></div>`).join(''));
  $('pwCard').hidden=!host;$('pwState').innerHTML=hasPw?ic('lock')+'Şifreli':'Şifre yok';$('pwClear').hidden=!hasPw;
