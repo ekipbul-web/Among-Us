@@ -1,6 +1,29 @@
 <!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Kör Yörünge · Admin Control Panel</title><style>
 :root{color-scheme:dark;font:15px system-ui;background:#080d1b;color:#eef2ff}*{box-sizing:border-box}body{max-width:1180px;margin:26px auto;padding:0 16px}h1{font-size:25px}.muted{color:#aab7d4;font-size:13px}.row,.tabs{display:flex;gap:8px;flex-wrap:wrap;align-items:center}input,select,button,textarea{font:inherit;border:1px solid #394767;border-radius:9px;padding:10px;background:#111b31;color:#fff}button{cursor:pointer}button:hover{background:#26385b}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #8bb6ff;outline-offset:2px}.card{background:#111a2d;border:1px solid #2a3857;border-radius:14px;padding:14px;margin:12px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:9px}.grid input,.grid select{width:100%}.metric{font-size:27px;font-weight:750}.tabs{margin:18px 0}.tab.active{border-color:#8bb6ff;background:#29416a}.pane[hidden]{display:none}.report{display:grid;grid-template-columns:1fr auto;gap:12px}.bad{color:#ff9baa}.good{color:#9ce5bd}.pill{display:inline-block;border:1px solid #43577f;border-radius:20px;padding:2px 8px;font-size:12px}.muted-text{color:#c0cbe0}textarea{width:min(100%,600px);min-height:65px}.actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere}@media(max-width:650px){.report{grid-template-columns:1fr}body{margin-top:14px}}
-</style></head><body><h1>🛡️ Kör Yörünge · Güvenli Moderasyon</h1><p class="muted">Yönetici erişimi sunucu tarafında doğrulanır. Anahtar bu sekmenin sessionStorage alanında tutulur ve sekme kapandığında silinir. Her yönetim işlemi denetim kaydına yazılır.</p>
+/* Premium mobile-first admin control center */
+:root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:dark;background:#070b18;color:#eef3ff}
+body{max-width:1240px;margin:0 auto;padding:28px 20px 48px;background:radial-gradient(900px 420px at 50% -120px,#304b9b55,transparent 70%),#070b18;line-height:1.5}
+h1{font-size:clamp(23px,4vw,32px);letter-spacing:-.035em;margin:8px 0}
+body>p.muted{max-width:760px;line-height:1.65}
+.card{background:linear-gradient(145deg,#121d35ed,#0d1529ed);border:1px solid #ffffff18;border-radius:18px;padding:18px;margin:14px 0;box-shadow:0 16px 40px #0004}
+.row{gap:10px}
+input,select,button,textarea{border:1px solid #344669;border-radius:11px;padding:12px 14px;background:#0b1428;color:#f4f7ff;min-height:44px}
+input:focus,select:focus,textarea:focus{border-color:#8baaff;box-shadow:0 0 0 3px #7094ff25;outline:0}
+button{background:linear-gradient(135deg,#243c70,#334b88);font-weight:700;transition:transform .16s,filter .16s,border-color .16s}
+button:hover{filter:brightness(1.18);border-color:#8baaff}
+button:active{transform:translateY(1px) scale(.985)}
+#save{background:linear-gradient(135deg,#527fff,#815cf0);border:0}
+.tabs{gap:8px;position:sticky;top:0;z-index:5;padding:10px 0;background:#070b18e8;backdrop-filter:blur(14px)}
+.tab{background:#101a30;border-color:#ffffff18}
+.tab.active{background:linear-gradient(135deg,#365bb0,#6244a5);border-color:#9bb5ff;box-shadow:0 6px 18px #456dff35}
+.metric{font-size:clamp(26px,4vw,34px);letter-spacing:-.04em;color:#dbe7ff}
+.pill{border-color:#526d9d;background:#24385b66}
+.report{padding:14px 0;border-bottom:1px solid #ffffff12}
+pre{background:#060b17;border:1px solid #ffffff14;border-radius:12px;padding:14px}
+#msg{font-weight:650}
+@media(max-width:650px){body{padding:16px 12px 32px}.card{padding:14px;border-radius:15px}.tabs{position:static}.row>*{flex:1 1 100%;min-width:0!important}.tab{flex:1 1 calc(50% - 8px)}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
+</style></head><body><div class="row" style="justify-content:space-between"><h1>✦ Kör Yörünge · Admin Control</h1><a href="/" style="color:#a9c0ff;text-decoration:none;font-weight:700">← Oyuna dön</a></div><p class="muted">Yönetici erişimi sunucu tarafında doğrulanır. Anahtar bu sekmenin sessionStorage alanında tutulur ve sekme kapandığında silinir. Her yönetim işlemi denetim kaydına yazılır.</p>
 <div class="card"><div class="row"><input id="adminUser" placeholder="Admin username / root" autocomplete="username" style="min-width:180px"><input id="adminPass" type="password" placeholder="Admin password" autocomplete="current-password" style="min-width:220px"><button id="save">Giriş / Sign in</button><button id="refresh">Yenile / Refresh</button><button id="logout">Çıkış / Logout</button></div><p id="who" class="muted"></p><p id="msg" class="muted" aria-live="polite">Admin kullanıcı adı ve şifreni gir.</p></div>
 <nav class="tabs"><button class="tab active" data-tab="overview">Genel Bakış</button><button class="tab" data-tab="reports">Raporlar</button><button class="tab" data-tab="appeals">İtirazlar</button><button class="tab" data-tab="sanctions">Cezalar</button><button class="tab" data-tab="users">Oyuncular</button><button class="tab" data-tab="audit">Denetim Kaydı</button><button class="tab" data-tab="analytics">V3 Analitik / Yedek</button><button class="tab" data-tab="roles">Admin Rütbeleri / Staff Roles</button><button class="tab" data-tab="commands">Komutlar / Commands</button></nav>
 <section id="overview" class="pane"><div class="grid" id="metrics"></div><div class="card"><b>Güvenlik hatırlatması</b><p class="muted">Yönetim panelini yalnızca HTTPS üzerinden yayınlayın. ADMIN_TOKEN değerini kaynak koda, istemci dosyalarına veya ekran görüntülerine koymayın. Üretimde 32+ karakterlik rastgele token kullanın.</p></div></section>
