@@ -45,7 +45,7 @@ test('station includes laboratory and living quarters', () => {
 test('old six-hat and five-visor profile schema remains supported', () => {
   assert.match(server, /l\.h<6/);
   assert.match(server, /l\.v<5/);
-  assert.match(client, /l\.h<6&&l\.v>=0&&l\.v<5/);
+  assert.match(client, /Math\.max\(0,Math\.min\(5,l\.h\)\)/);assert.match(client, /Math\.max\(0,Math\.min\(4,l\.v\)\)/);
 });
 
 test('account system uses hashed passwords and no email verification', () => {
