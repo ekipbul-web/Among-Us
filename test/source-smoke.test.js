@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const root = path.join(__dirname, '..');
 const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
 const client = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
@@ -188,4 +189,13 @@ test('V3.1 admin login, eleven staff ranks and slash commands are server-authori
   assert.match(client,/openAdminFromChat/);
   const panel=fs.readFileSync(path.join(root,'public','admin.html'),'utf8');
   assert.match(panel,/roleCreate/);assert.match(panel,/runCommand/);assert.match(panel,/api\/admin\/login/);
+});
+
+
+test('server and admin inline JavaScript parse without syntax errors',()=>{
+  assert.doesNotThrow(()=>new vm.Script(server));
+  const panel=fs.readFileSync(path.join(root,'public','admin.html'),'utf8');
+  const scripts=[...panel.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)];
+  assert.ok(scripts.length>0,'admin panel inline script exists');
+  for(const item of scripts)assert.doesNotThrow(()=>new vm.Script(item[1]));
 });
