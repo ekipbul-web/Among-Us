@@ -17,7 +17,7 @@ server.keepAliveTimeout = 65000;
 server.headersTimeout = 66000;
 server.requestTimeout = 30000;
 const PORT = process.env.PORT || 3000;
-const APP_VERSION='3.2.0';
+const APP_VERSION='4.0.0';
 let Sentry=null;
 if(process.env.SENTRY_DSN){try{Sentry=require('@sentry/node');Sentry.init({dsn:process.env.SENTRY_DSN,environment:process.env.NODE_ENV||'production',tracesSampleRate:0.05});}catch(e){console.warn('Sentry başlatılamadı:',e.message);}}
 app.disable('x-powered-by');app.set('trust proxy',process.env.TRUST_PROXY==='true'?1:false);app.use(express.json({limit:'64kb',strict:true}));
