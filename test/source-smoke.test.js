@@ -206,6 +206,9 @@ test('admin command set includes online, room inspection and warning history',()
   for(const command of ['/online','/roominfo','/warnings'])assert.ok(server.includes("'"+command+"'"),command);
   assert.match(server,/Çevrimiçi:/);assert.match(server,/Aktif odalar:/);
 });
+test('RP lobby chat supports /me and /do with distinct rendering',()=>{
+  assert.match(server,/kind='me'/);assert.match(server,/kind='do'/);assert.match(client,/rp-action/);assert.match(client,/rp-do/);
+});
 test('server and admin inline JavaScript parse without syntax errors',()=>{
   assert.doesNotThrow(()=>new vm.Script(server));
   const panel=fs.readFileSync(path.join(root,'public','admin.html'),'utf8');
