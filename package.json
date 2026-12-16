@@ -1,8 +1,8 @@
 {
   "name": "kor-yorunge-backend",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "private": true,
-  "description": "Kör Yörünge multiplayer social deduction game — V3.1.0 admin and Android release",
+  "description": "Kör Yörünge multiplayer social deduction game — V3.2.0 RP, wardrobe and admin improvements",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
