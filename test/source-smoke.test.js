@@ -329,3 +329,10 @@ test('leaderboard exposes bounded ranked data and safely renders rank and divisi
  assert.match(client,/esc\(x\.ranked\.division\)/);
  assert.match(client,/leaderboard-row/);
 });
+
+test('ranked matches require authenticated humans and reject bot-filled lobbies',()=>{
+ assert.match(server,/o\.ranked===true&&!socket\.data\.account/);
+ assert.match(server,/G\.cfg\.ranked&&\(humans\.length<4\|\|humans\.some\(p=>!p\.account\)\|\|G\.cfg\.bots>0\)/);
+ assert.match(server,/rankedStartBlocked/);
+ assert.match(client,/rankedStartBlocked/);
+});
