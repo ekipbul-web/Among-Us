@@ -181,6 +181,8 @@ jobs:
 
       - name: Build signed APK and AAB
         working-directory: android
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/android/release.keystore
         run: |
           set -euo pipefail
           chmod +x gradlew
