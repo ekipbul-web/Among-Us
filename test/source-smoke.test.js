@@ -247,3 +247,13 @@ test('V4 host cannot start until every connected human player is ready',()=>{
  assert.match(client,/projected<4\|\|!allReady/);
  assert.match(client,/lobbyStartBlocked/);
 });
+
+ 
+test('V4 expands emote wheel to 18 server-validated reactions with canvas feedback',()=>{
+ assert.match(server,/m\.k<18/);
+ assert.match(client,/const EMO=\[[^\]]*'🎵'\]/);
+ assert.match(client,/emoteColors=\[/);
+ assert.match(client,/old\.players\[pid\]\?\.emo!==p\.emo/);
+ assert.match(client,/burst\(p\.x,p\.y-34/);
+ assert.match(client,/#emo\{display:grid;grid-template-columns:repeat\(6/);
+});
