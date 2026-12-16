@@ -7,14 +7,14 @@ const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
 const client = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 
-test('release metadata is v3.0.2 signed Android release', () => {
-  assert.equal(pkg.version, '3.0.2');
+test('release metadata is v3.1.0 signed Android release', () => {
+  assert.equal(pkg.version, '3.1.0');
   assert.match(server, /const APP_VERSION='3\.0\.2';/);
   assert.match(client, /<title>Kör Yörünge V3\.0\.2<\/title>/);
   const manifest = fs.readFileSync(path.join(root, 'public/manifest.webmanifest'), 'utf8');
   const worker = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
   assert.match(manifest, /V3\.0\.2/);
-  assert.match(worker, /kor-yorunge-shell-v302/);
+  assert.match(worker, /kor-yorunge-shell-v310/);
 });
 
 test('server enforces four players before starting', () => {
@@ -177,4 +177,15 @@ test('admin hardening includes lockout, request limits, origin checks and audit 
 });
 test('sanctions validate existing account, duration, type and reason',()=>{
  assert.match(server,/Oyuncu hesabı bulunamadı/);assert.match(server,/Ceza süresi 0-43200 dakika/);assert.match(server,/Ceza nedeni en az 3 karakter/);assert.match(server,/caseId:crypto\.randomUUID\(\)/);
+});
+
+
+test('V3.1 admin login, eleven staff ranks and slash commands are server-authoritative',()=>{
+  for(const role of ['project-management','curator','deputy-curator','community-manager','chief-admin','deputy-chief-admin','tester','senior-admin','server-admin','junior-admin','admin-assistant']) assert.ok(server.includes("'"+role+"'"),role);
+  for(const route of ["/api/admin/login","/api/admin/me","/api/admin/roles","/api/admin/command","/adminlgu"]) assert.ok(server.includes(route),route);
+  for(const command of ['/ban','/mute','/kick','/warn','/unban','/unmute','/userinfo','/role','/announce','/help']) assert.ok(server.includes("'"+command+"'"),command);
+  assert.match(server,/Bütün admin komutları \/ ile başlamalıdır/);
+  assert.match(client,/openAdminFromChat/);
+  const panel=fs.readFileSync(path.join(root,'public','admin.html'),'utf8');
+  assert.match(panel,/roleCreate/);assert.match(panel,/runCommand/);assert.match(panel,/api\/admin\/login/);
 });
