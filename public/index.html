@@ -338,6 +338,13 @@ body.v4-modern .vhead h2{letter-spacing:-.025em}
  body.v4-modern *,body.v4-modern *:before,body.v4-modern *:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
 /* ================= END V4.0 UI ================= */
+/* V4 expressive emote wheel */
+body.v4-modern #emo{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;padding:11px;border:1px solid #ffffff26;border-radius:18px;background:#0b1428f5;box-shadow:0 18px 48px #0008;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+body.v4-modern #emo[hidden]{display:none}
+body.v4-modern #emo button{min-width:0;min-height:43px;border:1px solid #ffffff16;border-radius:12px;background:#ffffff0b;font-size:22px;line-height:1}
+body.v4-modern #emo button:active{transform:scale(.9);background:#708bff38}
+@media(max-width:390px){body.v4-modern #emo{gap:5px;padding:8px}body.v4-modern #emo button{min-height:39px;font-size:20px}}
+
 /* V4 lobby readiness */
 body.v4-modern .lobby-controls{display:flex;gap:9px;align-items:stretch}
 body.v4-modern .lobby-controls #readyToggle{flex:0 0 42%;min-height:52px;border:1px solid #ffffff28;background:#17233d;color:#dbe5ff}
@@ -936,6 +943,16 @@ function onView(s){
 
  applyProximityAudio(s);$('cv').style.filter=s.mapId==='cryos'?'hue-rotate(145deg) saturate(.72)':s.mapId==='nebula'?'hue-rotate(245deg) saturate(1.25)':'none';
  if(s.phase==='play'&&old.phase==='play'&&old.bodies&&s.bodies.length>old.bodies.length){const b=s.bodies[s.bodies.length-1];burst(b.x,b.y,COL[b.c],24,160)}
+ if(s.phase==='play'&&old.phase==='play'&&old.players){
+  const emoteColors=['#80d8ff','#b6a1ff','#ff7188','#8ee5ff','#6af0cf','#ffd166','#ff7188','#ff8fc8','#b6a1ff','#ffd166','#8ee5ff','#6af0cf','#d7e2ff','#6af0cf','#9db5ff','#ff7188','#d8a8ff','#8be5ff'];
+  for(const [pid,p] of Object.entries(s.players)){
+   if(Number.isInteger(p.emo)&&p.emo>=0&&old.players[pid]?.emo!==p.emo&&p.x!=null&&p.y!=null){
+    const color=emoteColors[p.emo]||'#9db5ff';
+    burst(p.x,p.y-34,color,p.emo===9||p.emo===16?26:14,p.emo===2||p.emo===6?175:115,.65);
+    if(pid===s.me.id)vib(18);
+   }
+  }
+ }
  if(s.me.tp!==tp||dist(me,s.me)>180){tp=s.me.tp;me=P(s.me.x,s.me.y)}
  if(s.phase!==old.phase){task=null;screen(s.phase==='play'?'':s.phase);if(s.phase==='meet')beep(700,.4);
   if(s.phase==='play'&&s.round!==old.round)reveal(s)}
@@ -964,7 +981,7 @@ $('replayBox').onclick=async e=>{const b=e.target.closest('[data-replay]');if(!b
 $('votes').onclick=e=>{const b=e.target.closest('button');if(b)send({t:'vote',v:b.dataset.v})};
 $('cs').onclick=()=>{const t=$('ci').value.trim();if(t){if(!openAdminFromChat(t))send({t:'chat',m:t});$('ci').value=''}};$('ci').addEventListener('keydown',e=>{if(e.key==='Enter')$('cs').click()});$('chat')?.addEventListener('click',e=>{const b=e.target.closest('[data-qchat]');if(!b||!V.me?.id)return;const lines=['Şüpheli görüyorum.','Görev yapıyordum.','Birlikte kalalım.','Beni takip et.'];if(V.phase==='meet'&&V.players[V.me.id]?.alive)send({t:'chat',m:lines[+b.dataset.qchat]||'Merhaba'});});
 const nearTask=()=>V.me.tasks.find(i=>!V.me.done.includes(i)&&dist(me,P(SPOTS[i][0],SPOTS[i][1]))<70);
-const EMO=['👋','❓','🚨','👀','👍','😂','💀','❤️','🤔','🎉','⏳','🧭'],RP=[P(150,650),P(1830,650)];
+const EMO=['👋','❓','🚨','👀','👍','😂','💀','❤️','🤔','🎉','⏳','🧭','🫡','🙌','😎','💢','✨','🎵'],RP=[P(150,650),P(1830,650)];
 $('emo').innerHTML=EMO.map((e,i)=>`<button data-e="${i}">${e}</button>`).join('');$('eb').onclick=()=>$('emo').hidden=!$('emo').hidden;$('emo').onclick=e=>{const k=e.target.dataset.e;if(k!=null){send({t:'emo',k:+k});$('emo').hidden=true}};
 const B={use:'✋ Kullan',report:'📢 Rapor et',em:'🚨 Toplantı',kill:'⚡ Etkisizleştir',vent:'🕳️ Havalandırma',sab:'💡 Işıkları kes',sab2:'☢️ Reaktör',comms:'📡 İletişimi kes',doors:'🚪 Kapıları kilitle',gravity:'🪐 Yerçekimini boz',hullBreach:'☄️ Gövdeyi del',fixGravity:'🧲 Yerçekimini onar',fixHull:'🩹 Gövdeyi kapat',oxygen:'🫁 Oksijeni kes',cameras:'📷 Kameraları kes',rfix:'🔧 Reaktörü tut',cctv:'📹 CCTV izle',doctorRevive:'💉 Canlandır',detectiveScan:'🔎 İz sür',hackerPulse:'💻 Sistem darbesi',guardianGuard:'🛡️ Koruma ver',trackerScan:'📍 İz takip et'};
 $('btns').innerHTML=Object.entries(B).map(([k,v])=>`<button data-a="${k}">${v}</button>`).join('');
