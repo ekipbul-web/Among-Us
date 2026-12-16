@@ -195,7 +195,7 @@ test('V3.1 admin login, eleven staff ranks and slash commands are server-authori
 test('server and admin inline JavaScript parse without syntax errors',()=>{
   assert.doesNotThrow(()=>new vm.Script(server));
   const panel=fs.readFileSync(path.join(root,'public','admin.html'),'utf8');
-  const scripts=[...panel.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)];
+  const scripts=[...panel.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)];
   assert.ok(scripts.length>0,'admin panel inline script exists');
   for(const item of scripts)assert.doesNotThrow(()=>new vm.Script(item[1]));
 });
