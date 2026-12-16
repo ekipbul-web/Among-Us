@@ -336,3 +336,6 @@ test('ranked matches require authenticated humans and reject bot-filled lobbies'
  assert.match(server,/rankedStartBlocked/);
  assert.match(client,/rankedStartBlocked/);
 });
+
+
+test('admin access is bound to player accounts and uses the logged-in account token',()=>{assert.match(server,/adminRole:ADMIN_ROLES\[a\.adminRole\]\?a\.adminRole:null/);assert.match(server,/const accountUser=tokenUser\(req\)/);assert.match(server,/account:true/);assert.match(server,/account\.adminRole=role/);assert.match(client,/id="adminShortcut" hidden/);assert.match(client,/const role=accountData\?\.adminRole/);assert.match(adminHtml,/localStorage\.getItem\('ky_account_token'\)/);assert.match(adminHtml,/Authorization:'Bearer '\+accountToken/);assert.match(adminHtml,/Ayrıca admin şifrəsi verilmir/);});
