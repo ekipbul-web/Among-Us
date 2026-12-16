@@ -321,3 +321,11 @@ test('V4 social emotes animate astronaut arm gestures in the world renderer',()=
  assert.match(client,/const gestureWave=gesture\?Math\.sin\(time\/125\)/);
  assert.match(client,/p\.accessory\|\|0,p\.emo,t\)/);
 });
+
+test('leaderboard exposes bounded ranked data and safely renders rank and division',()=>{
+ assert.match(server,/ranked:\{elo:Math\.max\(100,Math\.min\(4000/);
+ assert.match(server,/division:String\(a\.ranked\?\.division\|\|'Bronz'\)\.slice\(0,16\)/);
+ assert.match(client,/Mövsüm liderlik cədvəli/);
+ assert.match(client,/esc\(x\.ranked\.division\)/);
+ assert.match(client,/leaderboard-row/);
+});
