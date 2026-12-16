@@ -631,7 +631,7 @@ async function drawFriendsCloud(){
 }
 $('addFriend').onclick=async()=>{const n=$('friendName').value.trim().slice(0,24);if(!n)return;if(accountToken){try{await api('/api/account/friends/requests','POST',{username:n});$('friendName').value='';await drawFriendsCloud();toast('Arkadaşlık isteği gönderildi');return}catch(e){toast(e.message);return}}const a=readFriends();if(!a.some(x=>x.toLowerCase()===n.toLowerCase()))a.push(n);lsSet('ky_friends',JSON.stringify(a));$('friendName').value='';drawFriends()};
 $('friendName').addEventListener('keydown',e=>{if(e.key==='Enter')$('addFriend').click()});
-$('friendsList').onclick=async e=>{
+$('friendsList').onclick=$('friendRequests').onclick=async e=>{
  const invite=e.target.closest('[data-invite]'),roomInvite=e.target.closest('[data-room-invite]'),accept=e.target.closest('[data-accept]'),reject=e.target.closest('[data-reject]'),cloud=e.target.closest('[data-friend]');
  try{
   if(invite){if(!code)return toast('Önce bir odaya katıl');await api('/api/account/invites','POST',{username:invite.dataset.invite,code});toast('Davet gönderildi');return}
