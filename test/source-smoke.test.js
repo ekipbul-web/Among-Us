@@ -314,3 +314,10 @@ test('V4 friend profiles render a safe astronaut preview and progression summary
  assert.match(client,/esc\(p\.displayName\)/);
  assert.match(client,/esc\(p\.username\)/);
 });
+
+test('V4 social emotes animate astronaut arm gestures in the world renderer',()=>{
+ assert.match(client,/function bot\([^)]*emo=-1,time=0\)/);
+ assert.match(client,/const gesture=emo===0/);
+ assert.match(client,/const gestureWave=gesture\?Math\.sin\(time\/125\)/);
+ assert.match(client,/p\.accessory\|\|0,p\.emo,t\)/);
+});
