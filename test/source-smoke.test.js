@@ -257,3 +257,13 @@ test('V4 expands emote wheel to 18 server-validated reactions with canvas feedba
  assert.match(client,/burst\(p\.x,p\.y-34/);
  assert.match(client,/#emo\{display:grid;grid-template-columns:repeat\(6/);
 });
+
+ 
+test('V4 friend requests and incoming room invites have working delegated click handlers',()=>{
+ assert.match(client,/\$\('friendsList'\)\.onclick=\$\('friendRequests'\)\.onclick=async e=>/);
+ assert.match(client,/data-accept=/);
+ assert.match(client,/data-reject=/);
+ assert.match(client,/data-room-invite=/);
+ assert.match(client,/api\/account\/friends\/requests\//);
+ assert.match(client,/api\/account\/invites\//);
+});
