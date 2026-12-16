@@ -270,14 +270,15 @@ test('V4 friend requests and incoming room invites have working delegated click 
 
  
 test('V4 private messages require friendship, validate text and persist per conversation',()=>{
- assert.match(server,/api\\/account\\/messages\\/:username/);
- assert.match(server,/Mesajlaşmaq üçün əvvəlcə dost olmalısınız/);
- assert.match(server,/slice\\(0,500\\)/);
- assert.match(server,/dm:'\\+key/);
- assert.match(client,/data-message=/);
- assert.match(client,/openDirectMessages/);
- assert.match(client,/sendDirectMessage/);
- assert.match(client,/esc\\(m\\.text\\)/);
+ assert.ok(server.includes("app.get('/api/account/messages/:username'"));
+ assert.ok(server.includes("app.post('/api/account/messages/:username'"));
+ assert.ok(server.includes('Mesajlaşmaq üçün əvvəlcə dost olmalısınız'));
+ assert.ok(server.includes('.slice(0,500)'));
+ assert.ok(server.includes("'dm:'+key+':'"));
+ assert.ok(client.includes('data-message='));
+ assert.ok(client.includes('openDirectMessages'));
+ assert.ok(client.includes('sendDirectMessage'));
+ assert.ok(client.includes('esc(m.text)'));
 });
 
 test('V4 friend list shows server-derived online presence',()=>{
