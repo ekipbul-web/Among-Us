@@ -841,7 +841,7 @@ function renderLobby(s,list,m){
  $('cfgNote').textContent=host?'Yalnızca sen değiştirebilirsin':'Kurucu ayarlar';
  set('cfgbox',CFG.map(([k,label,opts])=>`<div class="cfgrow"><span class="lbl">${label}</span><div class="seg ${host?'':'ro'}" data-k="${k}">${opts.map(o=>`<button data-v="${esc(String(o[0]))}" class="${String(cf[k]??(k==='imp'?0:''))===String(o[0])?'on':''}" ${(!host||(k==='maxPlayers'&&o[0]<n))?'disabled':''}>${o[1]}</button>`).join('')}</div></div>`).join(''));
  $('pwCard').hidden=!host;$('pwState').innerHTML=hasPw?ic('lock')+'Şifreli':'Şifre yok';$('pwClear').hidden=!hasPw;
- setScroll('lchat',(s.lobbyChat&&s.lobbyChat.length)?s.lobbyChat.map(c=>`<div class="cm"><b style="color:${COL[c.c]}">${esc(c.n)}</b>${esc(c.m)}</div>`).join(''):'<div class="empty">Henüz mesaj yok. Selam ver!</div>');
+ setScroll('lchat',(s.lobbyChat&&s.lobbyChat.length)?s.lobbyChat.map(c=>c.kind==='me'?`<div class="cm rp-action"><i><b style="color:${COL[c.c]}">${esc(c.n)}</b> ${esc(c.m)}</i></div>`:c.kind==='do'?`<div class="cm rp-do"><b style="color:${COL[c.c]}">${esc(c.n)}</b> <span>[DO] ${esc(c.m)}</span></div>`:`<div class="cm"><b style="color:${COL[c.c]}">${esc(c.n)}</b>${esc(c.m)}</div>`).join(''):'<div class="empty">Henüz mesaj yok. /me ile hareketini, /do ile çevre etkileşimini yaz.</div>');
  const hostP=list.find(([k,p])=>p.host);
  $('start').hidden=!host;$('wt').hidden=host;$('wt').textContent=hostP?`${hostP[1].name} oyunu başlatınca oyun başlayacak…`:'Kurucunun oyunu başlatması bekleniyor…';
  const projected=n+(cf.bots>0?Math.max(cf.bots,4-n):0);$('start').disabled=projected<4;$('startT').textContent=projected<4?`En az 4 oyuncu gerek (${n}+${cf.bots||0} bot)`:(n<4?'Botlarla oyunu başlat':'Oyunu başlat');
