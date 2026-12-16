@@ -799,6 +799,7 @@ function connect(){
  });
  socket.on('gameState',state=>onView(state));
  socket.on('lobbyStartBlocked',()=>toast('Oyuna başlamaq üçün bütün oyunçular hazır olmalıdır.'));
+ socket.on('rankedStartBlocked',()=>toast('Dereceli matç üçün ən azı 4 hesablı oyunçu lazımdır; botlar və qonaq hesabları qəbul edilmir.'));
  socket.on('friend:invite',invite=>{if(Date.now()>invite.expiresAt)return;askConfirm('Arkadaş daveti',invite.from+' seni '+invite.code+' odasına çağırıyor. Katılmak ister misin?','Katıl',async()=>{try{const d=await api('/api/account/invites/'+encodeURIComponent(invite.id)+'/accept','POST',{});pendingAccountInviteToken=d.token;openInvite(d.code);}catch(e){toast(e.message)}});});
  socket.on('account:replaced',()=>{toast('Hesabın başka bir oturumda açıldı.');});
  socket.on('gameEvent',kind=>onEv(kind));
