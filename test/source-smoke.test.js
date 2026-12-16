@@ -8,14 +8,14 @@ const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
 const client = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 
-test('release metadata is v3.2.0 signed Android release', () => {
-  assert.equal(pkg.version, '3.2.0');
-  assert.match(server, /const APP_VERSION='3\.2\.0';/);
-  assert.match(client, /<title>Kör Yörünge V3\.2\.0<\/title>/);
+test('release metadata is v4.0.0 modern hybrid release', () => {
+  assert.equal(pkg.version, '4.0.0');
+  assert.match(server, /const APP_VERSION='4\.0\.0';/);
+  assert.match(client, /<title>Kör Yörünge V4\.0\.0<\/title>/);
   const manifest = fs.readFileSync(path.join(root, 'public/manifest.webmanifest'), 'utf8');
   const worker = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
-  assert.match(manifest, /V3\.2\.0/);
-  assert.match(worker, /kor-yorunge-shell-v320/);
+  assert.match(manifest, /V4\.0\.0/);
+  assert.match(worker, /kor-yorunge-shell-v400/);
 });
 
 test('server enforces four players before starting', () => {
@@ -215,4 +215,124 @@ test('server and admin inline JavaScript parse without syntax errors',()=>{
   const scripts=[...panel.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)];
   assert.ok(scripts.length>0,'admin panel inline script exists');
   for(const item of scripts)assert.doesNotThrow(()=>new vm.Script(item[1]));
+});
+
+test('V4.0 modern hybrid foundation applies responsive premium UI and refreshes app shell',()=>{
+ assert.match(client,/<body class="v4-modern">/);
+ assert.match(client,/V4\.0\.0/);
+ assert.match(client,/prefers-reduced-motion:reduce/);
+ assert.match(client,/focus-visible/);
+ assert.match(server,/const APP_VERSION='4\.0\.0';/);
+ assert.match(fs.readFileSync(path.join(root,'public/sw.js'),'utf8'),/kor-yorunge-shell-v400/);
+});
+
+
+test('V4 lobby readiness is server-authoritative and visible to all room members',()=>{
+ assert.match(server,/socket\.on\('lobbyReady',value=>/);
+ assert.match(server,/p\.ready=value===true/);
+ assert.match(server,/ready:!!q\.ready/);
+ assert.match(server,/p\.ready=false/);
+ assert.match(client,/id="readyToggle"/);
+ assert.match(client,/Hazır: /);
+ assert.match(client,/readyPct/);
+ assert.match(client,/socket\?\.emit\('lobbyReady',!V\.players/);
+ assert.match(client,/tag ready/);
+});
+
+
+test('V4 host cannot start until every connected human player is ready',()=>{
+ assert.match(server,/humans\.some\(p=>!p\.ready\)/);
+ assert.match(server,/emit\('lobbyStartBlocked'\)/);
+ assert.match(client,/allReady=humans\.length>0&&ready===humans\.length/);
+ assert.match(client,/projected<4\|\|!allReady/);
+ assert.match(client,/lobbyStartBlocked/);
+});
+
+ 
+test('V4 expands emote wheel to 18 server-validated reactions with canvas feedback',()=>{
+ assert.match(server,/m\.k<18/);
+ assert.match(client,/const EMO=\[[^\]]*'🎵'\]/);
+ assert.match(client,/emoteColors=\[/);
+ assert.match(client,/old\.players\[pid\]\?\.emo!==p\.emo/);
+ assert.match(client,/burst\(p\.x,p\.y-34/);
+ assert.match(client,/#emo\{display:grid;grid-template-columns:repeat\(6/);
+});
+
+ 
+test('V4 friend requests and incoming room invites have working delegated click handlers',()=>{
+ assert.match(client,/\$\('friendsList'\)\.onclick=\$\('friendRequests'\)\.onclick=async e=>/);
+ assert.match(client,/data-accept=/);
+ assert.match(client,/data-reject=/);
+ assert.match(client,/data-room-invite=/);
+ assert.match(client,/api\/account\/friends\/requests\//);
+ assert.match(client,/api\/account\/invites\//);
+});
+
+ 
+test('V4 private messages require friendship, validate text and persist per conversation',()=>{
+ assert.ok(server.includes("app.get('/api/account/messages/:username'"));
+ assert.ok(server.includes("app.post('/api/account/messages/:username'"));
+ assert.ok(server.includes('Mesajlaşmaq üçün əvvəlcə dost olmalısınız'));
+ assert.ok(server.includes('.slice(0,500)'));
+ assert.ok(server.includes("'dm:'+key+':'"));
+ assert.ok(client.includes('data-message='));
+ assert.ok(client.includes('openDirectMessages'));
+ assert.ok(client.includes('sendDirectMessage'));
+ assert.ok(client.includes('esc(m.text)'));
+});
+
+test('V4 friend list shows server-derived online presence',()=>{
+ assert.match(server,/online:!!accountSockets\.get\(u\)\?\.connected/);
+ assert.match(client,/friend-presence \$\{f\.online\?'online':'offline'\}/);
+ assert.match(client,/f\.online\?'Çevrimiçi':'Çevrimdışı'/);
+});
+
+test('V4 private chats refresh automatically without overlapping requests',()=>{
+ assert.match(client,/let dmRefreshBusy=false/);
+ assert.match(client,/setInterval\(\(\)=>\{/);
+ assert.match(client,/if\(activeDmPeer&&!\$\('dmPanel'\)\.hidden\)\{refreshDirectMessages\(\)/);
+ assert.match(client,/friendsRefreshBusy=false/);
+ assert.match(client,/document\.hidden/);
+});
+
+test('V4 friend profile endpoint is friend-gated and returns limited public fields',()=>{
+ assert.match(server,/app\.get\('\/api\/account\/profile\/:username',authRequired/);
+ assert.match(server,/Profilə baxmaq üçün əvvəlcə dost olmalısınız/);
+ assert.match(server,/online:!!sock\?\.connected/);
+ assert.match(server,/stats:\{level:/);
+ assert.match(client,/id="m-player-profile"/);
+ assert.match(client,/data-profile=/);
+ assert.match(client,/openFriendProfile/);
+});
+
+test('V4 friend profiles render a safe astronaut preview and progression summary',()=>{
+ assert.match(client,/profile-astronaut/);
+ assert.match(client,/profile-hero/);
+ assert.match(client,/profile-level/);
+ assert.match(client,/Qələbə faizi/);
+ assert.match(client,/Math\.max\(0,Math\.min\(14,Number\(look\.skin\)/);
+ assert.match(client,/esc\(p\.displayName\)/);
+ assert.match(client,/esc\(p\.username\)/);
+});
+
+test('V4 social emotes animate astronaut arm gestures in the world renderer',()=>{
+ assert.match(client,/function bot\([^)]*emo=-1,time=0\)/);
+ assert.match(client,/const gesture=emo===0/);
+ assert.match(client,/const gestureWave=gesture\?Math\.sin\(time\/125\)/);
+ assert.match(client,/p\.accessory\|\|0,p\.emo,t\)/);
+});
+
+test('leaderboard exposes bounded ranked data and safely renders rank and division',()=>{
+ assert.match(server,/ranked:\{elo:Math\.max\(100,Math\.min\(4000/);
+ assert.match(server,/division:String\(a\.ranked\?\.division\|\|'Bronz'\)\.slice\(0,16\)/);
+ assert.match(client,/Mövsüm liderlik cədvəli/);
+ assert.match(client,/esc\(x\.ranked\.division\)/);
+ assert.match(client,/leaderboard-row/);
+});
+
+test('ranked matches require authenticated humans and reject bot-filled lobbies',()=>{
+ assert.match(server,/o\.ranked===true&&!socket\.data\.account/);
+ assert.match(server,/G\.cfg\.ranked&&\(humans\.length<4\|\|humans\.some\(p=>!p\.account\)\|\|G\.cfg\.bots>0\)/);
+ assert.match(server,/rankedStartBlocked/);
+ assert.match(client,/rankedStartBlocked/);
 });

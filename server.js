@@ -17,7 +17,7 @@ server.keepAliveTimeout = 65000;
 server.headersTimeout = 66000;
 server.requestTimeout = 30000;
 const PORT = process.env.PORT || 3000;
-const APP_VERSION='3.2.0';
+const APP_VERSION='4.0.0';
 let Sentry=null;
 if(process.env.SENTRY_DSN){try{Sentry=require('@sentry/node');Sentry.init({dsn:process.env.SENTRY_DSN,environment:process.env.NODE_ENV||'production',tracesSampleRate:0.05});}catch(e){console.warn('Sentry başlatılamadı:',e.message);}}
 app.disable('x-powered-by');app.set('trust proxy',process.env.TRUST_PROXY==='true'?1:false);app.use(express.json({limit:'64kb',strict:true}));
@@ -53,7 +53,7 @@ app.get('/api/account/me',authRequired,async(req,res)=>{const a=await store.get(
 app.put('/api/account/profile',authRequired,async(req,res)=>{try{const a=await store.get('account:'+req.account);if(!a)return res.status(404).json({ok:false});const p=req.body?.profile||{},l=p.look&&typeof p.look==='object'?p.look:{};a.profile={...(a.profile||{}),displayName:String(p.displayName||a.username).replace(/[<>\x00-\x1f]/g,'').trim().slice(0,18)||a.username,look:{h:Number.isInteger(l.h)?Math.max(0,Math.min(5,l.h)):0,v:Number.isInteger(l.v)?Math.max(0,Math.min(4,l.v)):0,skin:Number.isInteger(l.skin)?Math.max(0,Math.min(14,l.skin)):0,accessory:Number.isInteger(l.accessory)?Math.max(0,Math.min(7,l.accessory)):0,trail:l.trail===true}};const owned=new Set(['skin-0','hat-0',...SHOP_ITEMS.map(x=>x.id)]),old=a.cosmetics&&typeof a.cosmetics==='object'?a.cosmetics:{owned:['skin-0','hat-0'],equipped:{}};a.cosmetics={owned:Array.isArray(old.owned)?[...new Set(old.owned.filter(x=>typeof x==='string'&&owned.has(x)))]:['skin-0','hat-0'],equipped:{}};const equipped=old.equipped&&typeof old.equipped==='object'?old.equipped:{};for(const type of ['skin','hat','trail']){const id=equipped[type];const item=SHOP_ITEMS.find(x=>x.id===id&&x.type===type);if(item&&a.cosmetics.owned.includes(id))a.cosmetics.equipped[type]=id;}await store.put('account:'+req.account,a);res.set('Cache-Control','no-store').json({ok:true,account:publicAccount(a)});}catch(e){res.status(503).json({ok:false,error:'Profil kaydedilemedi.'});}});
 app.post('/api/account/stats',authRequired,(_req,res)=>res.status(410).json({ok:false,error:'İstemci kaynaklı istatistik güncellemesi devre dışı. Ödüller yalnızca doğrulanmış sunucu maç sonuçlarından verilir.'}));
 const SHOP_ITEMS=[{id:'trail-aurora',name:'Aurora izi',price:250,type:'trail'},{id:'hat-orbit',name:'Yörünge tacı',price:400,type:'hat'},{id:'skin-nebula',name:'Bulutsu kıyafeti',price:600,type:'skin'}];
-app.get('/api/account/leaderboard',async(req,res)=>{try{const rows=await store.list('account:');const board=rows.map(r=>r.payload).filter(a=>a&&a.username).map(a=>({username:a.username,xp:Number(a.stats?.xp)||0,wins:Number(a.stats?.wins)||0,games:Number(a.stats?.games)||0,level:Number(a.stats?.level)||1})).sort((a,b)=>b.xp-a.xp||b.wins-a.wins).slice(0,50);res.json({ok:true,leaderboard:board});}catch(e){res.status(503).json({ok:false,error:'Liderlik tablosu alınamadı.'});}});
+app.get('/api/account/leaderboard',async(req,res)=>{try{const rows=await store.list('account:');const board=rows.map(r=>r.payload).filter(a=>a&&a.username).map(a=>({username:a.username,xp:Number(a.stats?.xp)||0,wins:Number(a.stats?.wins)||0,games:Number(a.stats?.games)||0,level:Number(a.stats?.level)||1,ranked:{elo:Math.max(100,Math.min(4000,Number(a.ranked?.elo)||1000)),division:String(a.ranked?.division||'Bronz').slice(0,16),wins:Math.max(0,Number(a.ranked?.wins)||0),losses:Math.max(0,Number(a.ranked?.losses)||0)}})).sort((a,b)=>b.xp-a.xp||b.wins-a.wins).slice(0,50);res.json({ok:true,leaderboard:board});}catch(e){res.status(503).json({ok:false,error:'Liderlik tablosu alınamadı.'});}});
 app.get('/api/account/matches',authRequired,async(req,res)=>{try{const rows=await store.list('match:');const matches=rows.map(r=>r.payload).filter(m=>m&&m.username===req.account).sort((a,b)=>(b.finishedAt||0)-(a.finishedAt||0)).slice(0,50);res.json({ok:true,matches});}catch(e){res.status(503).json({ok:false,error:'Maç geçmişi alınamadı.'});}});
 app.get('/api/account/shop',authRequired,async(req,res)=>{const a=await store.get('account:'+req.account);res.json({ok:true,xp:a?.stats?.xp||0,items:SHOP_ITEMS,owned:a?.cosmetics?.owned||['skin-0','hat-0']});});
 
@@ -204,7 +204,18 @@ const v3=attachV3(app,{store,authRequired,adminOnly,adminAudit,apiLimited,getRoo
 
 app.post('/api/account/shop/buy',authRequired,async(req,res)=>{try{const id=String(req.body?.id||''),item=SHOP_ITEMS.find(x=>x.id===id),a=await store.get('account:'+req.account);if(!item||!a)return res.status(400).json({ok:false,error:'Ürün bulunamadı.'});a.cosmetics=a.cosmetics||{owned:['skin-0','hat-0'],equipped:{}};a.cosmetics.owned=a.cosmetics.owned||[];if(a.cosmetics.owned.includes(id))return res.status(409).json({ok:false,error:'Bu ürün zaten sende.'});const xp=Number(a.stats?.xp)||0;if(xp<item.price)return res.status(400).json({ok:false,error:'Yeterli XP yok.'});a.stats.xp=xp-item.price; a.cosmetics.owned.push(id);await store.put('account:'+req.account,a);res.json({ok:true,xp:a.stats.xp,owned:a.cosmetics.owned});}catch(e){res.status(503).json({ok:false,error:'Satın alma tamamlanamadı.'});}});
 app.post('/api/reports',async(req,res)=>{try{if(apiLimited(req,8))return res.status(429).json({ok:false,error:'Çok fazla rapor. Daha sonra dene.'});const category=['cheating','harassment','inappropriate','bug','other'].includes(req.body?.category)?req.body.category:'other';const target=String(req.body?.target||'').replace(/[<>\x00-\x1f]/g,'').slice(0,32);const detail=String(req.body?.detail||'').replace(/[<>\x00-\x1f]/g,'').slice(0,500);if(!detail)return res.status(400).json({ok:false,error:'Açıklama gerekli.'});const id='report:'+Date.now()+':'+crypto.randomBytes(5).toString('hex');await store.create(id,{category,target,detail,createdAt:Date.now(),status:'open',reporter:tokenUser(req)||'guest'});res.json({ok:true,id});}catch(e){res.status(503).json({ok:false,error:'Rapor kaydedilemedi.'});}});
-app.get('/api/account/friends',authRequired,async(req,res)=>{try{const rows=await store.list('friend:'+req.account+':');const friends=[];for(const r of rows){const u=r.payload?.username;if(u&&await store.get('account:'+u))friends.push({username:u,since:r.payload.since});}res.json({ok:true,friends});}catch(e){res.status(503).json({ok:false,error:'Arkadaş listesi alınamadı.'});}});
+app.get('/api/account/profile/:username',authRequired,async(req,res)=>{
+ try{
+  const username=accountName(req.params.username);
+  if(!validAccount(username))return res.status(400).json({ok:false,error:'İstifadəçi adı yanlışdır.'});
+  if(username!==req.account&&!await store.get('friend:'+req.account+':'+username))return res.status(403).json({ok:false,error:'Profilə baxmaq üçün əvvəlcə dost olmalısınız.'});
+  const a=await store.get('account:'+username);
+  if(!a)return res.status(404).json({ok:false,error:'Oyunçu tapılmadı.'});
+  const p=a.profile||{},st=a.stats||{},sock=accountSockets.get(username);
+  res.set('Cache-Control','no-store').json({ok:true,profile:{username,displayName:String(p.displayName||username).slice(0,18),look:{h:Number(p.look?.h)||0,v:Number(p.look?.v)||0,skin:Number(p.look?.skin)||0,accessory:Number(p.look?.accessory)||0},online:!!sock?.connected,stats:{level:Math.max(1,Number(st.level)||1),games:Math.max(0,Number(st.games)||0),wins:Math.max(0,Number(st.wins)||0),xp:Math.max(0,Number(st.xp)||0)}}});
+ }catch(_){res.status(503).json({ok:false,error:'Profil yüklənə bilmədi.'});}
+});
+app.get('/api/account/friends',authRequired,async(req,res)=>{try{const rows=await store.list('friend:'+req.account+':');const friends=[];for(const r of rows){const u=r.payload?.username;if(u&&await store.get('account:'+u))friends.push({username:u,since:r.payload.since,online:!!accountSockets.get(u)?.connected});}res.json({ok:true,friends});}catch(e){res.status(503).json({ok:false,error:'Arkadaş listesi alınamadı.'});}});
 app.post('/api/account/friends',authRequired,async(req,res)=>{if(apiLimited(req,20))return res.status(429).json({ok:false,error:'Çok fazla istek. Biraz bekle.'});try{const friend=accountName(req.body?.username);if(!validAccount(friend)||friend===req.account)return res.status(400).json({ok:false,error:'Geçerli bir farklı kullanıcı adı gir.'});const target=await store.get('account:'+friend);if(!target)return res.status(404).json({ok:false,error:'Bu hesap bulunamadı.'});if(await store.get('friend:'+req.account+':'+friend))return res.status(409).json({ok:false,error:'Zaten arkadaşsınız.'});const id='friend-request:to:'+friend+':'+req.account;if(await store.get(id))return res.status(409).json({ok:false,error:'İstek zaten gönderilmiş.'});await store.put(id,{from:req.account,to:friend,createdAt:Date.now()});res.json({ok:true,username:friend,requestSent:true});}catch(e){res.status(503).json({ok:false,error:'Arkadaş eklenemedi.'});}});
 app.delete('/api/account/friends/:username',authRequired,async(req,res)=>{const friend=accountName(req.params.username);await store.del('friend:'+req.account+':'+friend);await store.del('friend:'+friend+':'+req.account);res.json({ok:true});});
 
@@ -258,6 +269,34 @@ app.post('/api/account/friends/requests/:username', authRequired, async (req,res
     }
     res.json({ok:true,accepted:accept});
   } catch (_) { res.status(503).json({ok:false,error:'İstek işlenemedi.'}); }
+});
+// Private messages are available only between mutually accepted friends.
+app.get('/api/account/messages/:username', authRequired, async (req,res) => {
+  if(apiLimited(req,60)) return res.status(429).json({ok:false,error:'Mesajlar üçün sorğu limiti aşıldı.'});
+  try {
+    const peer=accountName(req.params.username);
+    if(!validAccount(peer)||peer===req.account) return res.status(400).json({ok:false,error:'İstifadəçi adı yanlışdır.'});
+    if(!await store.get('friend:'+req.account+':'+peer)) return res.status(403).json({ok:false,error:'Mesajlaşmaq üçün əvvəlcə dost olmalısınız.'});
+    const key=[req.account,peer].sort().join(':');
+    const rows=await store.list('dm:'+key+':');
+    const messages=rows.map(r=>r.payload).filter(m=>m&&typeof m.text==='string').sort((a,b)=>a.createdAt-b.createdAt).slice(-100);
+    res.set('Cache-Control','no-store').json({ok:true,peer,messages});
+  } catch (_) { res.status(503).json({ok:false,error:'Mesajlar yüklənə bilmədi.'}); }
+});
+app.post('/api/account/messages/:username', authRequired, async (req,res) => {
+  if(apiLimited(req,30)) return res.status(429).json({ok:false,error:'Çox sürətli mesaj göndərirsən. Bir az gözlə.'});
+  try {
+    const peer=accountName(req.params.username);
+    const text=String(req.body?.text||'').replace(/[<>\x00-\x1f]/g,' ').trim().slice(0,500);
+    if(!validAccount(peer)||peer===req.account) return res.status(400).json({ok:false,error:'İstifadəçi adı yanlışdır.'});
+    if(!text) return res.status(400).json({ok:false,error:'Boş mesaj göndərmək olmaz.'});
+    if(!await store.get('friend:'+req.account+':'+peer)) return res.status(403).json({ok:false,error:'Mesajlaşmaq üçün əvvəlcə dost olmalısınız.'});
+    if(!await store.get('account:'+peer)) return res.status(404).json({ok:false,error:'Hesab tapılmadı.'});
+    const key=[req.account,peer].sort().join(':');
+    const message={id:crypto.randomUUID(),from:req.account,to:peer,text,createdAt:Date.now()};
+    await store.create('dm:'+key+':'+String(message.createdAt).padStart(13,'0')+':'+message.id,message);
+    res.set('Cache-Control','no-store').json({ok:true,message});
+  } catch (_) { res.status(503).json({ok:false,error:'Mesaj göndərilə bilmədi.'}); }
 });
 app.get('/api/account/invites', authRequired, async (req,res) => {
   try { const rows=await store.list('invite:'+req.account+':');const invites=rows.filter(r=>r.payload?.expiresAt>Date.now()).map(r=>({id:r.id,...r.payload}));res.json({ok:true,invites}); }
@@ -394,17 +433,21 @@ function spawn(p, mapId='orbital') { const m=mapFor(mapId),a=Math.random()*Math.
 function addPlayer(room,id,name,look) {
   const G=room.G, used=Object.values(G.players).map(p=>p.c);
   room.lastEmpty=0;
-  G.players[id]={name:cleanName(name)||'Oyuncu',off:0,h:0,v:0,eu:0,emo:-1,eat:0,st:{w:0,g:0,k:0,t:0},c:COL.findIndex((_,i)=>!used.includes(i)),role:'c',teamRole:'Crewmate',alive:true,shown:false,tp:0,tasks:[],done:[],b:0,at:now(),chat:0,last:0,em:1,cd:now()+15000};
+  G.players[id]={name:cleanName(name)||'Oyuncu',ready:false,off:0,h:0,v:0,eu:0,emo:-1,eat:0,st:{w:0,g:0,k:0,t:0},c:COL.findIndex((_,i)=>!used.includes(i)),role:'c',teamRole:'Crewmate',alive:true,shown:false,tp:0,tasks:[],done:[],b:0,at:now(),chat:0,last:0,em:1,cd:now()+15000};
   setLook(G.players[id],look);spawn(G.players[id],G.cfg.mapId);
 }
 function sendEvent(room,id,k) { const s=room.sockets.get(id); if(s?.connected)s.emit('gameEvent',k); }
 function resetLobby(room) {
   const G=room.G;for(const [id,p] of Object.entries(G.players))if(p.bot)delete G.players[id];G.replay=[]; G.phase='lobby'; G.votes={}; G.chat=[]; G.bodies=[]; G.lights=false; G.react=null; G.comms=false; G.doorsUntil=0; G.gravityUntil=0; G.hullEnd=0; G.oxygenEnd=0; G.camerasUntil=0; G.win=null; G.text=''; G.out=null;
-  for(const p of Object.values(G.players)){p.role='c';p.alive=true;p.shown=false;p.done=[];p.tasks=[];p.em=1;spawn(p,G.cfg.mapId);}
+  for(const p of Object.values(G.players)){p.ready=false;p.role='c';p.alive=true;p.shown=false;p.done=[];p.tasks=[];p.em=1;spawn(p,G.cfg.mapId);}
 }
 function startGame(room,id) {
   const G=room.G;
   if(id!==G.hostId || G.phase!=='lobby') return;
+  const humans=Object.values(G.players).filter(p=>!p.bot);
+  const hostSocket=room.sockets.get(id);
+  if(G.cfg.ranked&&(humans.length<4||humans.some(p=>!p.account)||G.cfg.bots>0)){if(hostSocket?.connected)hostSocket.emit('rankedStartBlocked');return;}
+  if(!humans.length||humans.some(p=>!p.ready)){if(hostSocket?.connected)hostSocket.emit('lobbyStartBlocked');return;}
   const ids=Object.keys(G.players);
   const botCount=Math.min((G.cfg.bots>0?Math.max(G.cfg.bots,Math.max(0,4-ids.length)):0),Math.max(0,(G.cfg.maxPlayers||10)-ids.length));
   if(ids.length+botCount<4)return;
@@ -434,7 +477,7 @@ function act(room,id,m) {
     if(!Number.isFinite(m.x)||!Number.isFinite(m.y)||m.tp!==p.tp)return;
     const d=dist(p,m); if(d<=p.b&&(!p.alive||walkPath(p,m,G.cfg.mapId))&&(!(G.doorsUntil>t)||!doorBlocked(p,m))){p.b-=d;p.x=m.x;p.y=m.y;p.moveStrikes=Math.max(0,(p.moveStrikes||0)-1);}else if(d>p.b+8||!walkPath(p,m,G.cfg.mapId)){p.moveStrikes=(p.moveStrikes||0)+1;G.securityEvents=G.securityEvents||[];if(p.moveStrikes>=8&&t-(p.lastSecurityNotice||0)>30000){G.securityEvents.push({at:t,player:p.name,type:'movement_validation'});G.securityEvents=G.securityEvents.slice(-100);p.lastSecurityNotice=t;}}
   }
-  if(m.t==='emo'&&p.alive&&Number.isInteger(m.k)&&m.k>=0&&m.k<6&&t-p.eat>1500){p.emo=m.k;p.eu=t+3000;p.eat=t;}
+  if(m.t==='emo'&&p.alive&&Number.isInteger(m.k)&&m.k>=0&&m.k<18&&t-p.eat>1500){p.emo=m.k;p.eu=t+3000;p.eat=t;}
   if(m.t==='task'){const s=mapFor(G.cfg.mapId).spots[m.i];if(Number.isInteger(m.i)&&s&&p.role==='c'&&p.tasks.includes(m.i)&&!p.done.includes(m.i)&&!G.comms&&dist(p,P(s[0],s[1]))<90&&t-p.last>1500){p.done.push(m.i);p.last=t;p.st.t++;}}
   if(!p.alive)return;
   if(m.t==='kill'&&imp&&t>=p.cd){
@@ -496,7 +539,7 @@ function view(room,id){
   const G=room.G,me=G.players[id]; if(!me)return null;
   const all=G.phase!=='play'||!me.alive,players={};
   for(const k of Object.keys(G.players)){const q=G.players[k],see=k===id||all||(dist(me,q)<420&&q.alive);
-    players[k]={name:q.name,c:q.c,alive:q.alive||!(q.shown||all||me.role==='i'),imp:(k===id||me.role==='i'||G.phase==='end')&&q.role==='i',teamRole:k===id?q.teamRole:(G.phase==='end'?q.teamRole:undefined),x:see?q.x:null,y:see?q.y:null,voted:!!G.votes?.[k],host:k===G.hostId,off:!!q.off,h:q.h,v:q.v,skin:q.skin||0,accessory:q.accessory||0,trail:!!q.trail,st:q.st,emo:see&&q.eu>now()?q.emo:-1};
+    players[k]={name:q.name,c:q.c,ready:!!q.ready,alive:q.alive||!(q.shown||all||me.role==='i'),imp:(k===id||me.role==='i'||G.phase==='end')&&q.role==='i',teamRole:k===id?q.teamRole:(G.phase==='end'?q.teamRole:undefined),x:see?q.x:null,y:see?q.y:null,voted:!!G.votes?.[k],host:k===G.hostId,off:!!q.off,h:q.h,v:q.v,skin:q.skin||0,accessory:q.accessory||0,trail:!!q.trail,st:q.st,emo:see&&q.eu>now()?q.emo:-1};
   }
   // Send only an audio attenuation value, never hidden player coordinates.
   const voiceLevels = {};
@@ -602,7 +645,7 @@ io.on('connection',socket=>{
       let room,code;
       let validRoomInvite=false;
       if(data.room){code=String(data.room).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);room=rooms.get(code);if(!room)return socket.emit('roomError','Oda bulunamadı veya sunucu yeniden başladı.');const inviteToken=String(data.inviteToken||'');const invitedAccount=inviteToken?room.inviteTokens.get(inviteToken):null;validRoomInvite=!!(socket.data.account&&invitedAccount?.username===socket.data.account&&invitedAccount.expiresAt>Date.now());const validPassword=!!(room.passwordHash&&verifyRoomPassword(data.password||'',room.passwordHash));if(room.passwordHash&&!validPassword&&!validRoomInvite)return socket.emit('roomError','Oda şifresi hatalı veya davet bağlantısı geçersiz.');if(room.G.cfg.privacy==='private'&&!room.passwordHash&&!validRoomInvite&&!room.owners.has(key))return socket.emit('roomError','Bu gizli odaya yalnızca arkadaş davetiyle katılabilirsin.');if(validRoomInvite)room.inviteTokens.delete(inviteToken);}
-      else {const ip=socket.handshake.address,l=(createLog.get(ip)||[]).filter(x=>tj-x<60000);if(l.length>=5)return socket.emit('roomError','Çok fazla oda kurdun, biraz bekle.');l.push(tj);createLog.set(ip,l);code=makeCode();room=makeRoom(code);const o=data.roomOptions||{};room.G.cfg.maxPlayers=[4,6,8,10].includes(Number(o.maxPlayers))?Number(o.maxPlayers):10;room.G.cfg.privacy=o.privacy==='private'?'private':'public';room.G.cfg.mapId=['orbital','cryos','nebula','derelict'].includes(o.mapId)?o.mapId:'orbital';room.G.cfg.mode=['classic','horror','survival','team'].includes(o.mode)?o.mode:'classic';room.G.cfg.difficulty=['easy','normal','hard','expert'].includes(o.difficulty)?o.difficulty:'normal';room.G.cfg.ranked=o.ranked===true;room.G.cfg.bots=Math.max(0,Math.min(4,Number(o.bots)||0));if(o.password)room.passwordHash=hashRoomPassword(String(o.password).slice(0,32));}
+      else {const ip=socket.handshake.address,l=(createLog.get(ip)||[]).filter(x=>tj-x<60000);if(l.length>=5)return socket.emit('roomError','Çok fazla oda kurdun, biraz bekle.');l.push(tj);createLog.set(ip,l);code=makeCode();room=makeRoom(code);const o=data.roomOptions||{};if(o.ranked===true&&!socket.data.account)return socket.emit('roomError','Dereceli oda kurmaq üçün hesabına giriş etməlisən.');room.G.cfg.maxPlayers=[4,6,8,10].includes(Number(o.maxPlayers))?Number(o.maxPlayers):10;room.G.cfg.privacy=o.privacy==='private'?'private':'public';room.G.cfg.mapId=['orbital','cryos','nebula','derelict'].includes(o.mapId)?o.mapId:'orbital';room.G.cfg.mode=['classic','horror','survival','team'].includes(o.mode)?o.mode:'classic';room.G.cfg.difficulty=['easy','normal','hard','expert'].includes(o.difficulty)?o.difficulty:'normal';room.G.cfg.ranked=o.ranked===true;room.G.cfg.bots=Math.max(0,Math.min(4,Number(o.bots)||0));if(o.password)room.passwordHash=hashRoomPassword(String(o.password).slice(0,32));}
       const G=room.G; if(room.banned.has(key))return socket.emit('roomError','Bu odadan çıkarıldın.');
       let id=room.owners.get(key);
       if(!id){if(G.phase!=='lobby'||Object.keys(G.players).length>=(G.cfg.maxPlayers||10))return socket.emit('roomError','Oda dolu ya da oyun başladı.');id=G.hostId?`p${++G.pid}`:'h';room.owners.set(key,id);addPlayer(room,id,name,data.look);if(socket.data.account){G.players[id].account=socket.data.account;G.players[id].name=cleanName(socket.data.accountProfile?.displayName)||name;}if(!G.hostId)G.hostId=id;}
@@ -660,6 +703,11 @@ io.on('connection',socket=>{
   socket.on('startGame',()=>{const room=rooms.get(socket.data.roomCode);if(room)startGame(room,socket.data.playerId);});
   socket.on('settings',s=>{const room=rooms.get(socket.data.roomCode);if(!room||room.G.hostId!==socket.data.playerId||room.G.phase!=='lobby'||!s||typeof s!=='object')return;const c=room.G.cfg,pick=(v,ok,d)=>ok.includes(v)?v:d;c.imp=pick(s.imp,[0,1,2],c.imp);c.cd=pick(s.cd,[15,25,40],c.cd);c.meet=pick(s.meet,[30,60,90],c.meet);c.spd=pick(s.spd,[0.8,1,1.25],c.spd);c.maxPlayers=pick(s.maxPlayers,[4,6,8,10],c.maxPlayers||10);c.taskCount=pick(s.taskCount,[4,5,6],c.taskCount||4);c.privacy=pick(s.privacy,['public','private'],c.privacy||'public');c.mapId=pick(s.mapId,['orbital','cryos','nebula','derelict'],c.mapId||'orbital');c.mode=pick(s.mode,['classic','horror','survival','team'],c.mode||'classic');c.difficulty=pick(s.difficulty,['easy','normal','hard','expert'],c.difficulty||'normal');c.ranked=s.ranked===true;c.bots=pick(Number(s.bots),[0,1,2,3,4],c.bots||0);if(typeof s.password==='string'){const pw=s.password.slice(0,32);room.passwordHash=pw?hashRoomPassword(pw):null;}broadcast(room);});
   socket.on('kick',id=>{const room=rooms.get(socket.data.roomCode);if(!room||room.G.hostId!==socket.data.playerId||room.G.phase!=='lobby'||id===room.G.hostId||!room.G.players[id])return;for(const [k,v] of room.owners)if(v===id){room.banned.add(k);}const s=room.sockets.get(id);dropPlayer(room,id);if(s){s.emit('removed');s.disconnect(true);}broadcast(room);});
+  socket.on('lobbyReady',value=>{
+    const room=rooms.get(socket.data.roomCode),id=socket.data.playerId;if(!room||!id||room.sockets.get(id)!==socket||room.G.phase!=='lobby')return;
+    const p=room.G.players[id],t=now();if(!p||t-(p.readyAt||0)<250)return;
+    p.ready=value===true;p.readyAt=t;broadcast(room);
+  });
   socket.on('lobbyChat',m=>{
     const room=rooms.get(socket.data.roomCode),id=socket.data.playerId; if(!room||!id||room.sockets.get(id)!==socket)return;
     const G=room.G,p=G.players[id],t=now(); if(!p||socket.data.muted||G.phase!=='lobby'||typeof m!=='string'||t-(p.lobbyAt||0)<700)return;
