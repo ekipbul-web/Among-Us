@@ -1,8 +1,8 @@
 <!DOCTYPE html><html lang="tr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Kör Yörünge V3.2.0</title>
+<title>Kör Yörünge V4.0.0</title>
 <meta name="description" content="Uzay istasyonunda bir sabotajcı var. Çevrimiçi sosyal çıkarım oyunu: davet bağlantısıyla odaya katıl, görevleri tamamla, sabotajcıyı bul.">
-<meta name="theme-color" content="#060914">
+<meta name="theme-color" content="#070b16">
 <meta property="og:type" content="website"><meta property="og:title" content="Kör Yörünge — Odaya davet edildin">
 <meta property="og:description" content="Uzay istasyonunda bir sabotajcı var. Bağlantıya dokun, adını yaz ve oyuna katıl.">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
@@ -276,7 +276,69 @@ body.ky-large button,body.ky-large input,body.ky-large select{font-size:1.08em}
 body.ky-contrast{--bg:#000;--ink:#fff;--mute:#e5e5e5;--dim:#c9c9c9;--line:#ffffff55;--line2:#ffffff99;--glass:#080808f5;--brand:#287dff;--brand2:#713cff}
 #tutorialStep{min-height:44px}
 .chip{display:inline-block;padding:4px 7px;border-radius:8px;background:#ffffff12;color:#dce6ff;font-size:11px}.colorblind .dot{outline:2px solid #fff;box-shadow:none}.colorblind #cv{filter:contrast(1.18) saturate(.8)}
-</style></head><body>
+
+/* ================= V4.0 · MODERN HYBRID UI ================= */
+:root{
+ --bg:#070b16;--ink:#f4f7ff;--mute:#a8b3ce;--dim:#7886a8;
+ --line:#ffffff18;--line2:#ffffff30;--glass:#111a30ed;
+ --brand:#6d8dff;--brand2:#8b6cff;--ok:#35d6b2;--warn:#ffbf69;--bad:#ff6f83;
+ --r:22px;--rs:14px;
+}
+body.v4-modern{background:radial-gradient(ellipse at 50% -18%,#354a9b38,transparent 52%),#070b16}
+body.v4-modern:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.22;background-image:linear-gradient(#a9bcff0b 1px,transparent 1px),linear-gradient(90deg,#a9bcff0b 1px,transparent 1px);background-size:44px 44px;mask-image:linear-gradient(to bottom,#000,transparent 78%)}
+body.v4-modern #cv{z-index:0}
+body.v4-modern .s{z-index:3;background:radial-gradient(760px 460px at 50% -12%,#5269d52b,transparent 70%),linear-gradient(180deg,#080d1beF,#080d1bf7);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+body.v4-modern .shell{width:min(460px,100%);gap:16px}
+body.v4-modern .shell.wide{width:min(1000px,100%)}
+body.v4-modern .brand{gap:7px;margin-bottom:5px}
+body.v4-modern .brand svg{width:72px;height:72px;filter:drop-shadow(0 12px 28px #6d8dff66)}
+body.v4-modern .brand h1{font-size:clamp(24px,7vw,31px);letter-spacing:.16em}
+body.v4-modern .brand p{font-size:13px;letter-spacing:.025em}
+body.v4-modern .entry-banner{min-height:126px;padding:20px 21px;border-radius:22px;border-color:#9db5ff38;background:radial-gradient(ellipse at 86% 8%,#8d79ff40,transparent 42%),radial-gradient(ellipse at 0 120%,#31cbbd2c,transparent 48%),linear-gradient(125deg,#172447,#111a34 58%,#211b46);box-shadow:inset 0 1px #ffffff1c,0 18px 42px #0005}
+body.v4-modern .entry-banner h2{font-size:19px;max-width:270px}
+body.v4-modern .entry-banner p{font-size:12.5px;max-width:270px}
+body.v4-modern .entry-banner .signal{width:44px;height:44px;right:26px;top:28px}
+body.v4-modern .card{border-color:#ffffff20;border-radius:20px;background:linear-gradient(145deg,#141e37ed,#0d1529ed);box-shadow:0 16px 44px #0005,inset 0 1px #ffffff0c;padding:17px}
+body.v4-modern .bigbtn{min-height:76px;border-radius:18px;padding:15px 17px;background:linear-gradient(120deg,#6388ff,#8664ec);box-shadow:0 12px 30px #5b78ff32,inset 0 1px #ffffff2b}
+body.v4-modern .bigbtn.alt{background:linear-gradient(145deg,#151f39,#10182d);border-color:#ffffff24;box-shadow:inset 0 1px #ffffff0b}
+body.v4-modern .bigbtn .ic{width:46px;height:46px;border:1px solid #ffffff26;border-radius:15px;background:#ffffff20}
+body.v4-modern .bigbtn b{font-size:17px;letter-spacing:.005em}
+body.v4-modern .bigbtn small{font-size:12.5px;color:#e0e7ff}
+body.v4-modern .tools{gap:9px}
+body.v4-modern .tool{min-height:72px;border-radius:15px;background:#111b31d9;border-color:#ffffff1c;color:#c4cde4;padding:11px 5px;box-shadow:inset 0 1px #ffffff08}
+body.v4-modern .tool .i{color:#a9bcff}
+body.v4-modern input,body.v4-modern select,body.v4-modern textarea{border-radius:14px;background:#080f20;border-color:#ffffff24}
+body.v4-modern input:focus,body.v4-modern select:focus,body.v4-modern textarea:focus{border-color:#86a2ff;box-shadow:0 0 0 3px #6d8dff26}
+body.v4-modern button{transition:transform .16s ease,filter .16s ease,border-color .16s ease,box-shadow .16s ease}
+body.v4-modern button:focus-visible{outline:2px solid #a9bcff;outline-offset:3px}
+body.v4-modern .pri{background:linear-gradient(125deg,#668dff,#9169f4);box-shadow:0 10px 26px #6887ff38}
+body.v4-modern .go{background:linear-gradient(125deg,#38d9bb,#4ca9ff);box-shadow:0 10px 26px #38d9bb28}
+body.v4-modern .sec{border-color:#ffffff24;background:#ffffff0d}
+body.v4-modern .seg{background:#080f20;border-color:#ffffff20}
+body.v4-modern .seg button.on{background:linear-gradient(125deg,#668dff,#9169f4)}
+body.v4-modern .ticket{border-radius:20px;border-color:#ffffff25;background:radial-gradient(ellipse at 50% 0,#667fff2b,transparent 65%),linear-gradient(145deg,#172342,#0d152a)}
+body.v4-modern .modal{backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+body.v4-modern .sheet{border:1px solid #ffffff24;border-radius:22px;background:linear-gradient(145deg,#17213a,#0b1326);box-shadow:0 24px 80px #0009}
+body.v4-modern .foot{letter-spacing:.025em;color:#8794b5}
+body.v4-modern .vhead h2{letter-spacing:-.025em}
+@media(min-width:700px){
+ body.v4-modern .shell{width:min(500px,100%)}
+ body.v4-modern .shell.wide{width:min(1040px,100%)}
+ body.v4-modern .entry-banner{min-height:138px;padding:24px 26px}
+}
+@media(max-width:390px){
+ body.v4-modern .s{padding-left:13px;padding-right:13px}
+ body.v4-modern .tools{gap:7px}
+ body.v4-modern .tool{font-size:11px;min-height:66px}
+ body.v4-modern .entry-banner{min-height:112px;padding:16px}
+ body.v4-modern .entry-banner h2{font-size:17px;max-width:235px}
+ body.v4-modern .entry-banner .signal{width:34px;height:34px;right:18px;top:23px}
+}
+@media(prefers-reduced-motion:reduce){
+ body.v4-modern *,body.v4-modern *:before,body.v4-modern *:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+/* ================= END V4.0 UI ================= */
+</style></head><body class="v4-modern">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
 <symbol id="i-login" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></symbol>
@@ -329,7 +391,7 @@ body.ky-contrast{--bg:#000;--ink:#fff;--mute:#e5e5e5;--dim:#c9c9c9;--line:#fffff
    <button class="tool" data-open="m-features">✧ Özellik merkezi</button>
    <button class="tool" type="button" id="adminShortcut">⌘ Yönetim</button>
   </div>
-  <div class="foot">4–10 oyuncu · Çevrimiçi · Yakınlık sesi · v2.7.0</div>
+  <div class="foot">4–10 oyuncu · Çevrimiçi · Yakınlık sesi · V4.0.0</div>
  </section>
 
  <!-- Oda kur -->
