@@ -649,7 +649,7 @@ function connect(){
  socket.on('voice:peer-joined',id=>{if(String(myId)<String(id))createVoicePeer(id,true);else createVoicePeer(id,false);});
  socket.on('voice:signal',packet=>handleVoiceSignal(packet));
  socket.on('voice:peer-left',id=>closeVoicePeer(id));
- socket.on('connect_error',err=>{if(err?.message?.includes('account_auth'))toast('Hesap oturumu doğrulanamadı; tekrar giriş yap.');});
+ socket.on('connect_error',err=>{if(err?.message?.includes('account_auth'))toast('Hesap oturumu doğrulanamadı; tekrar giriş yap.');});socket.on('adminNotice',d=>{if(d?.message)toast('📢 '+String(d.message).slice(0,180));});
  socket.on('roomError',message=>{
   if(joined){resetClient();showView('menu');showBad('Odaya yeniden girilemedi',message);return}
   try{socket.removeAllListeners();socket.disconnect()}catch(e){}socket=null;setBusy(false);setErr(message);
@@ -695,7 +695,7 @@ const CFG=[['imp','Sabotajcı sayısı',[[0,'Oto'],[1,'1'],[2,'2']]],['cd','Etki
 $('cfgbox').onclick=e=>{const b=e.target.closest('button[data-v]');if(!b||!host||b.disabled)return;const k=b.parentElement.dataset.k,def=CFG.find(d=>d[0]===k),opt=def&&def[2].find(o=>String(o[0])===b.dataset.v);if(!opt)return;const c=Object.assign({},V.cfg);c[k]=opt[0];socket?.emit('settings',c)};
 $('pwSave').onclick=()=>{const pw=$('roomPw').value.trim();if(!pw)return toast('Önce yeni bir şifre yaz');socket?.emit('settings',Object.assign({},V.cfg,{password:pw}));$('roomPw').value='';toast('Oda şifresi güncellendi')};
 $('pwClear').onclick=()=>{socket?.emit('settings',Object.assign({},V.cfg,{password:''}));$('roomPw').value='';toast('Oda şifresi kaldırıldı')};
-const sendLobbyChat=()=>{const t=$('lci').value.trim();if(t){socket?.emit('lobbyChat',t);$('lci').value=''}};
+const openAdminFromChat=t=>{if(String(t||'').trim().toLowerCase()==='/adminlgu'){location.href='/adminlgu';return true}return false};const sendLobbyChat=()=>{const t=$('lci').value.trim();if(t){if(!openAdminFromChat(t))socket?.emit('lobbyChat',t);$('lci').value=''}};
 $('lcs').onclick=sendLobbyChat;$('lci').addEventListener('keydown',e=>{if(e.key==='Enter')sendLobbyChat()});
 $('back').onclick=()=>{if(!host||V.phase!=='end')return;socket?.emit('resetGame');};
 
@@ -860,7 +860,7 @@ function onView(s){
 }
 $('replayBox').onclick=async e=>{const b=e.target.closest('[data-replay]');if(!b)return;const out=$('replayPlayer');out.textContent='Tekrar yükleniyor…';try{const d=await api('/api/account/replays/'+encodeURIComponent(b.dataset.replay));const f=d.replay.frames||[];let i=0;if(window.kyReplayTimer)clearInterval(window.kyReplayTimer);const canvas=$('replayCanvas'),ctx=canvas.getContext('2d');const draw=()=>{if(i>=f.length){clearInterval(window.kyReplayTimer);out.textContent='Tekrar tamamlandı · '+f.length+' kare';return;}const q=f[i++];ctx.clearRect(0,0,600,390);ctx.fillStyle='#171b3a';ctx.fillRect(0,0,600,390);ctx.strokeStyle='#6576aa';ctx.lineWidth=2;ctx.strokeRect(15,15,570,360);for(const p of q.players){const x=20+p.x/2000*560,y=20+p.y/1300*350;ctx.fillStyle=p.alive?(p.role==='i'?'#ff5d73':'#62d6b0'):'#69738d';ctx.beginPath();ctx.arc(x,y,7,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';ctx.font='11px system-ui';ctx.fillText(p.name,x+9,y+4)}out.textContent=`${Math.floor(q.at/1000)} sn / ${Math.floor((f[f.length-1]?.at||0)/1000)} sn · `+q.players.map(p=>`${p.name}: ${p.alive?'hayatta':'elendi'} (${p.done} görev)`).join(' · ');};draw();window.kyReplayTimer=setInterval(draw,450);}catch(err){out.textContent=err.message}};
 $('votes').onclick=e=>{const b=e.target.closest('button');if(b)send({t:'vote',v:b.dataset.v})};
-$('cs').onclick=()=>{const t=$('ci').value.trim();if(t){send({t:'chat',m:t});$('ci').value=''}};$('chat')?.addEventListener('click',e=>{const b=e.target.closest('[data-qchat]');if(!b||!V.me?.id)return;const lines=['Şüpheli görüyorum.','Görev yapıyordum.','Birlikte kalalım.','Beni takip et.'];if(V.phase==='meet'&&V.players[V.me.id]?.alive)send({t:'chat',m:lines[+b.dataset.qchat]||'Merhaba'});});
+$('cs').onclick=()=>{const t=$('ci').value.trim();if(t){if(!openAdminFromChat(t))send({t:'chat',m:t});$('ci').value=''}};$('ci').addEventListener('keydown',e=>{if(e.key==='Enter')$('cs').click()});$('chat')?.addEventListener('click',e=>{const b=e.target.closest('[data-qchat]');if(!b||!V.me?.id)return;const lines=['Şüpheli görüyorum.','Görev yapıyordum.','Birlikte kalalım.','Beni takip et.'];if(V.phase==='meet'&&V.players[V.me.id]?.alive)send({t:'chat',m:lines[+b.dataset.qchat]||'Merhaba'});});
 const nearTask=()=>V.me.tasks.find(i=>!V.me.done.includes(i)&&dist(me,P(SPOTS[i][0],SPOTS[i][1]))<70);
 const EMO=['👋','❓','🚨','👀','👍','😂','💀','❤️','🤔','🎉','⏳','🧭'],RP=[P(150,650),P(1830,650)];
 $('emo').innerHTML=EMO.map((e,i)=>`<button data-e="${i}">${e}</button>`).join('');$('eb').onclick=()=>$('emo').hidden=!$('emo').hidden;$('emo').onclick=e=>{const k=e.target.dataset.e;if(k!=null){send({t:'emo',k:+k});$('emo').hidden=true}};
