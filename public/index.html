@@ -627,11 +627,16 @@ function askConfirm(t,m,label,fn){$('cfT').textContent=t;$('cfM').textContent=m;
 const readFriends=()=>{try{return JSON.parse(lsGet('ky_friends','[]'))}catch(e){return[]}};
 function drawFriends(){const a=readFriends();$('friendsList').innerHTML=a.length?a.map((n,i)=>`<div class="friend"><span>${esc(n)}</span><button data-f="${i}" class="ib sm" aria-label="Sil">${ic('x')}</button></div>`).join(''):'<div class="empty">Henüz arkadaş eklemedin.</div>';$('inviteFriends').hidden=!code;if(accountToken)drawFriendsCloud().catch(()=>{})}
 let activeDmPeer='';
+let dmRefreshBusy=false;
 async function refreshDirectMessages(){
- if(!activeDmPeer||!accountToken)return;
- const d=await api('/api/account/messages/'+encodeURIComponent(activeDmPeer));
- $('dmMessages').innerHTML=d.messages.length?d.messages.map(m=>`<div style="align-self:${m.from===accountData?.username?'flex-end':'flex-start'};max-width:90%;padding:7px 10px;border-radius:12px;background:${m.from===accountData?.username?'#344b83':'#ffffff12'}"><small>${esc(m.from)} · ${new Date(m.createdAt).toLocaleTimeString()}</small><div style="overflow-wrap:anywhere">${esc(m.text)}</div></div>`).join(''):'<small>Hələ mesaj yoxdur. İlk mesajı sən göndər!</small>';
- $('dmMessages').scrollTop=$('dmMessages').scrollHeight;
+ if(!activeDmPeer||!accountToken||dmRefreshBusy)return;
+ dmRefreshBusy=true;
+ try{
+  const peer=activeDmPeer,d=await api('/api/account/messages/'+encodeURIComponent(peer));
+  if(peer!==activeDmPeer)return;
+  $('dmMessages').innerHTML=d.messages.length?d.messages.map(m=>`<div style="align-self:${m.from===accountData?.username?'flex-end':'flex-start'};max-width:90%;padding:7px 10px;border-radius:12px;background:${m.from===accountData?.username?'#344b83':'#ffffff12'}"><small>${esc(m.from)} · ${new Date(m.createdAt).toLocaleTimeString()}</small><div style="overflow-wrap:anywhere">${esc(m.text)}</div></div>`).join(''):'<small>Hələ mesaj yoxdur. İlk mesajı sən göndər!</small>';
+  $('dmMessages').scrollTop=$('dmMessages').scrollHeight;
+ }finally{dmRefreshBusy=false}
 }
 async function openDirectMessages(username){
  if(!accountToken)return toast('Şəxsi mesajlar üçün hesaba giriş et.');
@@ -648,6 +653,18 @@ async function sendDirectMessage(){
 $('dmSend').onclick=sendDirectMessage;
 $('dmInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();sendDirectMessage()}});
 $('dmClose').onclick=()=>{activeDmPeer='';$('dmPanel').hidden=true};
+let friendsRefreshBusy=false;
+setInterval(()=>{
+ if(!accountToken||document.hidden)return;
+ if(activeDmPeer&&!$('dmPanel').hidden){refreshDirectMessages().catch(e=>{$('dmStatus').textContent=e.message})}
+},5000);
+setInterval(()=>{
+ if(!accountToken||document.hidden||friendsRefreshBusy)return;
+ const friendsOpen=$('m-friends')?.classList.contains('on');
+ if(!friendsOpen)return;
+ friendsRefreshBusy=true;
+ drawFriendsCloud().catch(()=>{}).finally(()=>{friendsRefreshBusy=false});
+},20000);
 
 async function drawFriendsCloud(){
  const [d,r,iv]=await Promise.all([api('/api/account/friends'),api('/api/account/friends/requests'),api('/api/account/invites')]);
