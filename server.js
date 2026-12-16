@@ -17,7 +17,7 @@ server.keepAliveTimeout = 65000;
 server.headersTimeout = 66000;
 server.requestTimeout = 30000;
 const PORT = process.env.PORT || 3000;
-const APP_VERSION='3.0.2';
+const APP_VERSION='3.1.0';
 let Sentry=null;
 if(process.env.SENTRY_DSN){try{Sentry=require('@sentry/node');Sentry.init({dsn:process.env.SENTRY_DSN,environment:process.env.NODE_ENV||'production',tracesSampleRate:0.05});}catch(e){console.warn('Sentry başlatılamadı:',e.message);}}
 app.disable('x-powered-by');app.set('trust proxy',process.env.TRUST_PROXY==='true'?1:false);app.use(express.json({limit:'64kb',strict:true}));
@@ -66,7 +66,7 @@ function hitWindow(map,key,limit,windowMs){const t=Date.now(),a=(map.get(key)||[
 const ADMIN_ROLES={
  'project-management':{name:'Project Management',permissions:['*']},
  'curator':{name:'Curator of the Project',permissions:['*']},
- 'deputy-curator':{name:'Deputy Curator of the Project',permissions:['view_dashboard','view_users','view_reports','view_audit','moderate_reports','sanction','lift_sanction','announce','manage_staff_below']},
+ 'deputy-curator':{name:'Deputy Curator of the Project',permissions:['view_dashboard','view_users','view_reports','view_audit','moderate_reports','sanction','lift_sanction','announce','manage_staff_below','kick','mute','warn']},
  'community-manager':{name:'Community Manager',permissions:['view_dashboard','view_users','view_reports','moderate_reports','mute','kick','warn','announce']},
  'chief-admin':{name:'Chief Administrator',permissions:['view_dashboard','view_users','view_reports','view_audit','moderate_reports','sanction','lift_sanction','kick','mute','warn','announce','manage_staff_below']},
  'deputy-chief-admin':{name:'Deputy Chief Administrator',permissions:['view_dashboard','view_users','view_reports','moderate_reports','sanction','lift_sanction','kick','mute','warn','announce']},
