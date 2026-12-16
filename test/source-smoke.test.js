@@ -304,3 +304,13 @@ test('V4 friend profile endpoint is friend-gated and returns limited public fiel
  assert.match(client,/data-profile=/);
  assert.match(client,/openFriendProfile/);
 });
+
+test('V4 friend profiles render a safe astronaut preview and progression summary',()=>{
+ assert.match(client,/profile-astronaut/);
+ assert.match(client,/profile-hero/);
+ assert.match(client,/profile-level/);
+ assert.match(client,/Qələbə faizi/);
+ assert.match(client,/Math\.max\(0,Math\.min\(14,Number\(look\.skin\)/);
+ assert.match(client,/esc\(p\.displayName\)/);
+ assert.match(client,/esc\(p\.username\)/);
+});
