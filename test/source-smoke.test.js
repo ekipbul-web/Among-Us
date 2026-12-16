@@ -286,3 +286,11 @@ test('V4 friend list shows server-derived online presence',()=>{
  assert.match(client,/friend-presence \$\{f\.online\?'online':'offline'\}/);
  assert.match(client,/f\.online\?'Çevrimiçi':'Çevrimdışı'/);
 });
+
+test('V4 private chats refresh automatically without overlapping requests',()=>{
+ assert.match(client,/let dmRefreshBusy=false/);
+ assert.match(client,/setInterval\(\(\)=>\{/);
+ assert.match(client,/if\(activeDmPeer&&!\$\('dmPanel'\)\.hidden\)\{refreshDirectMessages\(\)/);
+ assert.match(client,/friendsRefreshBusy=false/);
+ assert.match(client,/document\.hidden/);
+});
