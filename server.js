@@ -663,8 +663,8 @@ io.on('connection',socket=>{
   socket.on('lobbyChat',m=>{
     const room=rooms.get(socket.data.roomCode),id=socket.data.playerId; if(!room||!id||room.sockets.get(id)!==socket)return;
     const G=room.G,p=G.players[id],t=now(); if(!p||socket.data.muted||G.phase!=='lobby'||typeof m!=='string'||t-(p.lobbyAt||0)<700)return;
-    const text=m.replace(/[\u0000-\u001f]/g,' ').trim().slice(0,120); if(!text)return;
-    p.lobbyAt=t; G.lobbyChat.push({n:p.name,c:p.c,m:text}); G.lobbyChat=G.lobbyChat.slice(-30); broadcast(room);
+    let text=m.replace(/[\u0000-\u001f]/g,' ').trim().slice(0,120),kind='say';if(/^\/me\s+/i.test(text)){kind='me';text=text.replace(/^\/me\s+/i,'').trim();}else if(/^\/do\s+/i.test(text)){kind='do';text=text.replace(/^\/do\s+/i,'').trim();}if(!text)return;
+    p.lobbyAt=t; G.lobbyChat.push({n:p.name,c:p.c,m:text,kind}); G.lobbyChat=G.lobbyChat.slice(-30); broadcast(room);
   });
   socket.on('transferHost',id=>{
     const room=rooms.get(socket.data.roomCode); if(!room||room.G.hostId!==socket.data.playerId||room.G.phase!=='lobby')return;
