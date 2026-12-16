@@ -21,7 +21,7 @@ const APP_VERSION='3.1.0';
 let Sentry=null;
 if(process.env.SENTRY_DSN){try{Sentry=require('@sentry/node');Sentry.init({dsn:process.env.SENTRY_DSN,environment:process.env.NODE_ENV||'production',tracesSampleRate:0.05});}catch(e){console.warn('Sentry başlatılamadı:',e.message);}}
 app.disable('x-powered-by');app.set('trust proxy',process.env.TRUST_PROXY==='true'?1:false);app.use(express.json({limit:'64kb',strict:true}));
-app.use((req,res,next)=>{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Permissions-Policy','camera=(),microphone=(),geolocation=()');res.setHeader('Cross-Origin-Resource-Policy','same-origin');res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:");if(process.env.NODE_ENV==='production'&&req.secure)res.setHeader('Strict-Transport-Security','max-age=31536000; includeSubDomains');if(req.path.startsWith('/api/admin')||req.path==='/admin.html')res.setHeader('Cache-Control','no-store');next();});
+app.use((req,res,next)=>{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Permissions-Policy','camera=(),microphone=(),geolocation=()');res.setHeader('Cross-Origin-Resource-Policy','same-origin');res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:");if(process.env.NODE_ENV==='production'&&req.secure)res.setHeader('Strict-Transport-Security','max-age=31536000; includeSubDomains');if(req.path.startsWith('/api/admin')||req.path==='/admin.html'||req.path==='/adminlgu'||req.path==='/adminlgu/')res.setHeader('Cache-Control','no-store');next();});
 app.use(express.static('public', { extensions: ['html'], etag: true, maxAge: '1h', setHeaders:(res,p)=>{ if(p.endsWith('.html')||p.endsWith('.webmanifest')) res.setHeader('Cache-Control','no-cache'); } }));
 app.get('/health', (_req, res) => {
   let players=0, activeRooms=0;
@@ -109,7 +109,7 @@ async function adminOnly(req,res,next){
  if((req.method==='POST'||req.method==='PATCH'||req.method==='DELETE')&&req.get('origin')){try{if(new URL(req.get('origin')).host!==req.get('host'))return res.status(403).json({ok:false,error:'İstek kaynağı reddedildi.'});}catch(_){return res.status(403).json({ok:false,error:'İstek kaynağı geçersiz.'});}}
  next();
 }
-app.get('/adminlgu',(req,res)=>res.sendFile(require('path').join(__dirname,'public','admin.html')));
+app.get(['/adminlgu','/adminlgu/'],(req,res)=>res.sendFile(require('path').join(__dirname,'public','admin.html')));
 app.post('/api/admin/login',async(req,res)=>{
  try{
   if(accountLimit(req,res))return;
