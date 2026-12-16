@@ -8,6 +8,8 @@ on:
         required: false
         type: string
   push:
+    branches:
+      - "feature/v3.1.0-admin-android"
     tags:
       - "v*"
 
@@ -31,7 +33,7 @@ jobs:
       KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
       KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
       ANDROID_VERSION_CODE: ${{ github.run_number }}
-      ANDROID_VERSION_NAME: "3.0.2"
+      ANDROID_VERSION_NAME: "3.1.0"
 
     steps:
       - name: Check out repository
