@@ -259,6 +259,34 @@ app.post('/api/account/friends/requests/:username', authRequired, async (req,res
     res.json({ok:true,accepted:accept});
   } catch (_) { res.status(503).json({ok:false,error:'İstek işlenemedi.'}); }
 });
+// Private messages are available only between mutually accepted friends.
+app.get('/api/account/messages/:username', authRequired, async (req,res) => {
+  if(apiLimited(req,60)) return res.status(429).json({ok:false,error:'Mesajlar üçün sorğu limiti aşıldı.'});
+  try {
+    const peer=accountName(req.params.username);
+    if(!validAccount(peer)||peer===req.account) return res.status(400).json({ok:false,error:'İstifadəçi adı yanlışdır.'});
+    if(!await store.get('friend:'+req.account+':'+peer)) return res.status(403).json({ok:false,error:'Mesajlaşmaq üçün əvvəlcə dost olmalısınız.'});
+    const key=[req.account,peer].sort().join(':');
+    const rows=await store.list('dm:'+key+':');
+    const messages=rows.map(r=>r.payload).filter(m=>m&&typeof m.text==='string').sort((a,b)=>a.createdAt-b.createdAt).slice(-100);
+    res.set('Cache-Control','no-store').json({ok:true,peer,messages});
+  } catch (_) { res.status(503).json({ok:false,error:'Mesajlar yüklənə bilmədi.'}); }
+});
+app.post('/api/account/messages/:username', authRequired, async (req,res) => {
+  if(apiLimited(req,30)) return res.status(429).json({ok:false,error:'Çox sürətli mesaj göndərirsən. Bir az gözlə.'});
+  try {
+    const peer=accountName(req.params.username);
+    const text=String(req.body?.text||'').replace(/[<>\\x00-\\x1f]/g,' ').trim().slice(0,500);
+    if(!validAccount(peer)||peer===req.account) return res.status(400).json({ok:false,error:'İstifadəçi adı yanlışdır.'});
+    if(!text) return res.status(400).json({ok:false,error:'Boş mesaj göndərmək olmaz.'});
+    if(!await store.get('friend:'+req.account+':'+peer)) return res.status(403).json({ok:false,error:'Mesajlaşmaq üçün əvvəlcə dost olmalısınız.'});
+    if(!await store.get('account:'+peer)) return res.status(404).json({ok:false,error:'Hesab tapılmadı.'});
+    const key=[req.account,peer].sort().join(':');
+    const message={id:crypto.randomUUID(),from:req.account,to:peer,text,createdAt:Date.now()};
+    await store.create('dm:'+key+':'+String(message.createdAt).padStart(13,'0')+':'+message.id,message);
+    res.set('Cache-Control','no-store').json({ok:true,message});
+  } catch (_) { res.status(503).json({ok:false,error:'Mesaj göndərilə bilmədi.'}); }
+});
 app.get('/api/account/invites', authRequired, async (req,res) => {
   try { const rows=await store.list('invite:'+req.account+':');const invites=rows.filter(r=>r.payload?.expiresAt>Date.now()).map(r=>({id:r.id,...r.payload}));res.json({ok:true,invites}); }
   catch (_) { res.status(503).json({ok:false,error:'Davetler alınamadı.'}); }
