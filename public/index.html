@@ -526,6 +526,7 @@ body.v4-modern .tag.waiting{background:#ffffff10;color:#a8b3ce}
  <section id="dmPanel" class="card" hidden aria-live="polite"><div class="shead"><b id="dmTitle">Şəxsi mesajlar</b><button type="button" class="ib sm" id="dmClose" aria-label="Mesajlaşmanı bağla">✕</button></div><div id="dmMessages" class="help" style="max-height:180px;overflow:auto;display:flex;flex-direction:column;gap:7px"></div><div class="crow"><input id="dmInput" maxlength="500" placeholder="Mesajını yaz…" autocomplete="off"><button type="button" class="sec" id="dmSend">Göndər</button></div><small id="dmStatus" class="help"></small></section>
  <button class="pri" id="inviteFriends"><svg class="i"><use href="#i-copy"/></svg>Davet bağlantısını kopyala</button>
  <small class="help" id="friendsHint">Hesapla giriş yaparak arkadaşlık isteği gönder, gelen istekleri kabul et ve çevrimiçi arkadaşlarını odaya davet et.</small></div></div>
+<div class="modal" id="m-player-profile"><div class="sheet"><div class="shead"><h3>Oyunçu profili</h3><button class="ib sm" data-close aria-label="Bağla">✕</button></div><div id="playerProfileContent" class="help" aria-live="polite">Profil yüklənir…</div></div></div>
 <div class="modal" id="m-stats"><div class="sheet"><div class="shead"><h3>Kariyer istatistikleri</h3><button class="ib sm" data-close aria-label="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
  <div class="tiles" id="statsGrid"></div><button class="danger sm" id="statsReset">İstatistikleri sıfırla</button><small class="help">Cihaz istatistikleri ve sunucu hesabı istatistikleri farklı kaynaklardır.</small><button class="sec" id="reportOpen">Oyuncu / hata raporla</button></div></div>
 <div class="modal" id="m-set"><div class="sheet"><div class="shead"><h3>Ayarlar</h3><button class="ib sm" data-close aria-label="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
@@ -666,9 +667,16 @@ setInterval(()=>{
  drawFriendsCloud().catch(()=>{}).finally(()=>{friendsRefreshBusy=false});
 },20000);
 
+async function openFriendProfile(username){
+ $('playerProfileContent').textContent='Profil yüklənir…';openM('m-player-profile');
+ try{
+  const d=await api('/api/account/profile/'+encodeURIComponent(username)),p=d.profile;
+  $('playerProfileContent').innerHTML=`<div class="card" style="display:flex;align-items:center;gap:14px"><div style="width:64px;height:64px;border-radius:22px;background:${SKINS[p.look.skin]?.[1]||'#667085'};display:grid;place-items:center;font-size:30px">🚀</div><div><b style="font-size:18px">${esc(p.displayName)}</b><div class="muted">${esc(p.username)} · ${p.online?'🟢 Çevrimiçi':'⚪ Çevrimdışı'}</div><small>Seviye ${p.stats.level}</small></div></div><div class="tiles" style="margin-top:12px"><div class="tile"><b>${p.stats.games}</b><small>Oyun</small></div><div class="tile"><b>${p.stats.wins}</b><small>Qələbə</small></div><div class="tile"><b>${p.stats.xp}</b><small>XP</small></div></div>`;
+ }catch(e){$('playerProfileContent').textContent=e.message}
+}
 async function drawFriendsCloud(){
  const [d,r,iv]=await Promise.all([api('/api/account/friends'),api('/api/account/friends/requests'),api('/api/account/invites')]);
- $('friendsList').innerHTML=d.friends.length?d.friends.map(f=>`<div class="friend"><span class="friend-presence ${f.online?'online':'offline'}"><i aria-hidden="true"></i>${esc(f.username)} <small>${f.online?'Çevrimiçi':'Çevrimdışı'}</small></span><span><button data-message="${esc(f.username)}" class="sec sm">Mesaj</button> <button data-invite="${esc(f.username)}" class="sec sm" ${!code?'disabled':''}>Davet</button> <button data-friend="${esc(f.username)}" class="ib sm">${ic('x')}</button></span></div>`).join(''):'<div class="empty">Henüz arkadaş yok.</div>';
+ $('friendsList').innerHTML=d.friends.length?d.friends.map(f=>`<div class="friend"><span class="friend-presence ${f.online?'online':'offline'}"><i aria-hidden="true"></i>${esc(f.username)} <small>${f.online?'Çevrimiçi':'Çevrimdışı'}</small></span><span><button data-profile="${esc(f.username)}" class="sec sm">Profil</button> <button data-message="${esc(f.username)}" class="sec sm">Mesaj</button> <button data-invite="${esc(f.username)}" class="sec sm" ${!code?'disabled':''}>Davet</button> <button data-friend="${esc(f.username)}" class="ib sm">${ic('x')}</button></span></div>`).join(''):'<div class="empty">Henüz arkadaş yok.</div>';
  $('friendRequests').innerHTML=(iv.invites.length?'<b>Oda davetleri</b>'+iv.invites.map(q=>`<div class="friend"><span>${esc(q.from)} · ${esc(q.code)}</span><button data-room-invite="${esc(q.id)}" class="sec sm">Katıl</button></div>`).join(''):'')+(r.requests.length?'<b>Arkadaşlık istekleri</b>'+r.requests.map(q=>`<div class="friend"><span>${esc(q.from)}</span><span><button data-accept="${esc(q.from)}" class="sec sm">Kabul</button><button data-reject="${esc(q.from)}" class="ib sm">Reddet</button></span></div>`).join(''):'<small>Bekleyen istek yok.</small>');
 }
 $('addFriend').onclick=async()=>{const n=$('friendName').value.trim().slice(0,24);if(!n)return;if(accountToken){try{await api('/api/account/friends/requests','POST',{username:n});$('friendName').value='';await drawFriendsCloud();toast('Arkadaşlık isteği gönderildi');return}catch(e){toast(e.message);return}}const a=readFriends();if(!a.some(x=>x.toLowerCase()===n.toLowerCase()))a.push(n);lsSet('ky_friends',JSON.stringify(a));$('friendName').value='';drawFriends()};
@@ -676,6 +684,8 @@ $('friendName').addEventListener('keydown',e=>{if(e.key==='Enter')$('addFriend')
 $('friendsList').onclick=$('friendRequests').onclick=async e=>{
  const message=e.target.closest('[data-message]'),invite=e.target.closest('[data-invite]'),roomInvite=e.target.closest('[data-room-invite]'),accept=e.target.closest('[data-accept]'),reject=e.target.closest('[data-reject]'),cloud=e.target.closest('[data-friend]');
  try{
+  const profile=e.target.closest('[data-profile]');
+  if(profile){await openFriendProfile(profile.dataset.profile);return}
   if(message){await openDirectMessages(message.dataset.message);return}
   if(invite){if(!code)return toast('Önce bir odaya katıl');await api('/api/account/invites','POST',{username:invite.dataset.invite,code});toast('Davet gönderildi');return}
   if(roomInvite){const d=await api('/api/account/invites/'+encodeURIComponent(roomInvite.dataset.roomInvite)+'/accept','POST',{});pendingAccountInviteToken=d.token;openInvite(d.code);return}
