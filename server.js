@@ -276,7 +276,7 @@ app.post('/api/account/messages/:username', authRequired, async (req,res) => {
   if(apiLimited(req,30)) return res.status(429).json({ok:false,error:'Çox sürətli mesaj göndərirsən. Bir az gözlə.'});
   try {
     const peer=accountName(req.params.username);
-    const text=String(req.body?.text||'').replace(/[<>\\x00-\\x1f]/g,' ').trim().slice(0,500);
+    const text=String(req.body?.text||'').replace(/[<>\x00-\x1f]/g,' ').trim().slice(0,500);
     if(!validAccount(peer)||peer===req.account) return res.status(400).json({ok:false,error:'İstifadəçi adı yanlışdır.'});
     if(!text) return res.status(400).json({ok:false,error:'Boş mesaj göndərmək olmaz.'});
     if(!await store.get('friend:'+req.account+':'+peer)) return res.status(403).json({ok:false,error:'Mesajlaşmaq üçün əvvəlcə dost olmalısınız.'});
